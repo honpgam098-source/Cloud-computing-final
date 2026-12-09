@@ -7,17 +7,17 @@
 
 ---
 
-## Thành viên 1: Võ Thị Hồng Gấm (`24110205`) — Hạ tầng & Giám sát
+### Thành viên 1: Võ Thị Hồng Gấm (MSSV: 24110205) — Vai trò: Infrastructure & Monitoring
 
-### Week 1 (from ____/____ to ____/____) — Nền tảng & Thiết kế hạ tầng
-| Date | Task performed | Hours | AWS services / resources | Evidence (link / file) | Problems & how solved |
-| --- | --- | --- | --- | --- | --- |
-| ____/____ | Nghiên cứu Multi-AZ, ALB/ECS Target Group (IP), CloudWatch Alarm, SNS | 3.0 | ECS, ALB, CloudWatch, SNS | `docs/Week1_Parameters_and_LabRole.md` | *Ghi chú vấn đề nếu có* |
-| ____/____ | Kiểm tra quyền Lab và LabRole cho ECS, ALB, VPC, CloudWatch, SNS | 1.5 | IAM (`LabRole`), VPC, ECS | `evidence/week1/labrole-check-tv1.png` | *Ghi chú dịch vụ bị chặn nếu có* |
-| ____/____ | Thiết kế sơ đồ kiến trúc tổng (draw.io) & bảng ngưỡng alarm dự kiến | 2.0 | Draw.io, Architecture Design | `diagrams/architecture-v1.drawio` | *Ghi chú chỉnh sửa* |
-| ____/____ | Tạo VPC `10.0.0.0/16`, 2 Public Subnets (2 AZ), IGW, SG; smoke test ECS+ALB bằng nginx rồi scale về 0 | 3.5 | VPC, Subnet, IGW, ALB, ECS | `evidence/week1/vpc-ecs-nginx.png` | *Ví dụ: Target Group unhealthy do sai port -> sửa port 80* |
-| ____/____ | Khởi tạo Git repo, cấu trúc thư mục, review chéo thông số CI/CD của TV2 | 2.0 | Git | Commit `...` | *Ghi chú* |
-| **Total** | | **≥ 8.0** | | | |
+| Giai đoạn | Đầu việc thực hiện | Số giờ | Kết quả / Minh chứng (Evidence) |
+| :--- | :--- | :---: | :--- |
+| Buổi 1 | Nghiên cứu đề bài đồ án, kiểm tra giới hạn AWS Academy Learner Lab (`us-east-1`, quyền `LabRole`) và khởi tạo cấu trúc Git repository của nhóm | 2.0h | Repo Git chuẩn cấu trúc; `evidence/week1/01-iam-labrole.png` |
+| Buổi 2 | Dựng hạ tầng mạng Multi-AZ trên VPC (`ecs-project-vpc`, 2 Public Subnets `1a`/`1b`, IGW, Route Table, 2 Security Groups `ecs-alb-sg` & `ecs-task-sg`, gắn đủ tag `Project` & `Owner`) | 2.5h | `evidence/week1/02-vpc-subnets.png`, `03-route-table.png`, `04-security-groups.png` |
+| Buổi 3 | Tạo ECS Cluster (`ecs-project-cluster`), Task Definition, Target Group, ALB và chạy smoke test 2 tasks đa vùng; scale về 0 và xóa ALB/Target Group sau khi test để giữ ngân sách Lab | 2.5h | `evidence/week1/05-ecs-tasks-running.png`, `06-alb-nginx-browser.png`, `07-cleanup-ecs-zero.png` |
+| Buổi 4 | Tổng hợp thông số hạ tầng Tuần 1 (`Week1_Parameters_and_LabRole.md`), vẽ sơ đồ kiến trúc v1 (`architecture-v1.png`) và cập nhật Worklog / AI Usage Declaration | 2.0h | `docs/Week1_Parameters_and_LabRole.md`, `diagrams/architecture-v1.png` |
+| **Tổng Tuần 1** | **Hoàn tất hạ tầng nền Multi-AZ, kiểm thử ECS Fargate + ALB và dọn dẹp tài nguyên** | **9.0h** |
+
+* **Ghi chú kỹ thuật & xử lý vấn đề Tuần 1:** Sử dụng mô hình 2 Public Subnets + IGW kèm `AssignPublicIp: ENABLED` thay cho NAT Gateway để tiết kiệm chi phí Lab, đồng thời cấu hình `ecs-task-sg` chỉ mở cổng 80 cho `ecs-alb-sg` để đảm bảo an toàn; dọn dẹp ALB và scale service về 0 ngay sau khi kiểm thử.
 
 ### Week 2 (from ____/____ to ____/____) — Triển khai tính năng lõi (ECS/ALB/Logs)
 | Date | Task performed | Hours | AWS services / resources | Evidence (link / file) | Problems & how solved |

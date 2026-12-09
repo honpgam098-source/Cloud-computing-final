@@ -9,7 +9,7 @@
 | Part of the work | AI tool | What you asked / used it for | How you checked and adapted the result |
 | --- | --- | --- | --- |
 | Khởi tạo cấu trúc Git repository & boilerplate ban đầu (`app.py`, `Dockerfile`, `template.yaml`, `buildspec.yml`, `locustfile.py`, `docs/*`) | Gemini (Antigravity) | Tạo khung thư mục chuẩn nộp bài, ứng dụng Flask mẫu, Dockerfile multi-stage non-root, CloudFormation template dùng `LabRole`, buildspec đẩy custom metric và khung tài liệu báo cáo/worklog | Đọc hiểu toàn bộ các tệp; kiểm tra cú pháp CloudFormation/YAML; chạy build Docker local kiểm tra `/health` và non-root user; điều chỉnh tham số (`VpcCidr`, `TaskCpu`, `TaskMemory`, `AlertEmail`, `ProjectTag`, `OwnerTag`) và tự triển khai trên AWS Academy Learner Lab |
-| *(Bổ sung thêm các dòng mới khi dùng AI để debug hoặc viết phần mới ở Tuần 1–4)* | | | |
+| Tổng hợp tài liệu thông số hạ tầng Tuần 1 | Gemini | Định dạng bảng ghi nhận các mã ID tài nguyên trong `Week1_Parameters_and_LabRole.md` | Đối chiếu lại từng ID và ARN thực tế trên AWS Console |
 
 ---
 
