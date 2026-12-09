@@ -1,0 +1,72 @@
+version: 0.2
+
+env:
+  variables:
+    AWS_DEFAULT_REGION: "us-east-1"
+    PROJECT_TAG: "ECS-Fargate-Advanced"
+    MAX_IMAGE_SIZE_MB: "250"
+    # Required CodeBuild environment variables (configure in CodeBuild project):
+    # - ECR_REPO_URI       (e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp)
+    # - ECR_REPO_NAME      (e.g. ecs-fargate-webapp)
+    # - ECS_CLUSTER_NAME   (from CloudFormation Output ECSClusterName)
+    # - ECS_SERVICE_NAME   (from CloudFormation Output ECSServiceName)
+    # - ALB_DNS_NAME       (from CloudFormation Output ALBDnsName)
+
+phases:
+  pre_build:
+    commands:
+      - set -euo pipefail
+      - echo "=== [1/5] Verifying environment variables & logging into Amazon ECR ==="
+      - test -n "${ECR_REPO_URI}"
+      - test -n "${ECS_CLUSTER_NAME}"
+      - test -n "${ECS_SERVICE_NAME}"
+      - test -n "${ALB_DNS_NAME}"
+      - AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+      - echo "AWS Account ID=${AWS_ACCOUNT_ID} | Region=${AWS_DEFAULT_REGION}"
+      - aws ecr get-login-password --region "${AWS_DEFAULT_REGION}" | docker login --username AWS --password-stdin "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com"
+      - COMMIT_HASH=$(echo "${CODEBUILD_RESOLVED_SOURCE_VERSION:-manual}" | cut -c 1-7)
+      - IMAGE_TAG="${COMMIT_HASH}-$(date +%Y%m%d%H%M%S)"
+      - echo "Computed IMAGE_TAG=${IMAGE_TAG}"
+
+  build:
+    commands:
+      - set -euo pipefail
+      - echo "=== [2/5] Building Docker image (multi-stage, non-root) ==="
+      - docker build --build-arg APP_VERSION="${IMAGE_TAG}" -t "${ECR_REPO_URI}:${IMAGE_TAG}" -t "${ECR_REPO_URI}:latest" ./app
+
+  post_build:
+    commands:
+      - set -euo pipefail
+      - echo "=== [3/5] Pushing image to Amazon ECR ==="
+      - docker push "${ECR_REPO_URI}:${IMAGE_TAG}"
+      - docker push "${ECR_REPO_URI}:latest"
+
+      - echo "=== [4/5] Checking image size & publishing custom CloudWatch metric ==="
+      - IMAGE_SIZE_BYTES=$(docker image inspect "${ECR_REPO_URI}:${IMAGE_TAG}" --format='{{.Size}}')
+      - IMAGE_SIZE_MB=$(python3 -c "print(round(${IMAGE_SIZE_BYTES} / (1024 * 1024), 2))")
+      - echo "Image size=${IMAGE_SIZE_MB} MB (${IMAGE_SIZE_BYTES} bytes), threshold=${MAX_IMAGE_SIZE_MB} MB"
+      - |
+        aws cloudwatch put-metric-data \
+          --region "${AWS_DEFAULT_REGION}" \
+          --namespace "Custom/ECS-CI-CD" \
+          --metric-name "ImageSizeMB" \
+          --value "${IMAGE_SIZE_MB}" \
+          --unit "Megabytes" \
+          --dimensions "Project=${PROJECT_TAG}"
+      - |
+        python3 -c "
+        size_mb = float('${IMAGE_SIZE_MB}')
+        max_mb = float('${MAX_IMAGE_SIZE_MB}')
+        if size_mb > max_mb:
+            raise SystemExit(f'ERROR: Image size {size_mb} MB exceeds limit {max_mb} MB')
+        print(f'OK: Image size {size_mb} MB is within limit {max_mb} MB')
+        "
+
+      - echo "=== [5/5] Deploying to Amazon ECS Fargate & running /health smoke test ==="
+      - aws ecs update-service --region "${AWS_DEFAULT_REGION}" --cluster "${ECS_CLUSTER_NAME}" --service "${ECS_SERVICE_NAME}" --force-new-deployment > /dev/null
+      - echo "Waiting for ECS service stability..."
+      - aws ecs wait services-stable --region "${AWS_DEFAULT_REGION}" --cluster "${ECS_CLUSTER_NAME}" --services "${ECS_SERVICE_NAME}"
+      - echo "Running automated health check against http://${ALB_DNS_NAME}/health"
+      - curl -fsS --retry 6 --retry-delay 5 "http://${ALB_DNS_NAME}/health"
+      - echo ""
+      - echo "=== Pipeline completed successfully ==="
