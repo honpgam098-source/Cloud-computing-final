@@ -63,8 +63,15 @@ Parameters:
     Default: "VoThiHongGam-TranNgocPhuongThuy"
     Description: Mandatory Owner tag (replace with member name for individual Lab accounts)
 
+  LabRoleArn:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:aws[a-z-]*:iam::\d{12}:role/.+$'
+    Description: ARN of existing Learner Lab LabRole (e.g., arn:aws:iam::123456789012:role/LabRole); leave blank to auto-resolve LabRole in current account
+
 Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  HasLabRoleArn: !Not [!Equals [!Ref LabRoleArn, ""]]
 
 Resources:
   # ============================================================================
@@ -310,8 +317,14 @@ Resources:
       Cpu: !Ref TaskCpu
       Memory: !Ref TaskMemory
       # AWS Academy Learner Lab constraint: must reuse pre-created LabRole
-      ExecutionRoleArn: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole"
-      TaskRoleArn: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole"
+      ExecutionRoleArn: !If
+        - HasLabRoleArn
+        - !Ref LabRoleArn
+        - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole"
+      TaskRoleArn: !If
+        - HasLabRoleArn
+        - !Ref LabRoleArn
+        - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole"
       ContainerDefinitions:
         - Name: webapp
           Image: !Ref ImageUri
