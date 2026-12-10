@@ -8,7 +8,7 @@
 
 | Part of the work | AI tool | What you asked / used it for | How you checked and adapted the result |
 | --- | --- | --- | --- |
-| Tham khảo cấu trúc thư mục & khung mẫu ban đầu (`app/*`, `infrastructure/*`, `load-test/*`, `docs/*`) | Gemini (Antigravity) | Gợi ý cách tổ chức thư mục nộp bài, khung mẫu khởi tạo và định dạng báo cáo, worklog | Rà soát lại toàn bộ cấu trúc, lược bỏ phần dư thừa; bổ sung tham số `LabRoleArn` vào `infrastructure/template.yaml` cho phù hợp Learner Lab (commit `afe4d69`) và giữ các tệp code/template ở mức khung tham khảo để tự hiệu chỉnh, chạy thực tế ở Tuần 2–4 |
+| Tham khảo cấu trúc thư mục & khung tài liệu mẫu (`docs/*`) | Gemini (Antigravity) | Gợi ý cách tổ chức thư mục nộp bài và định dạng khung báo cáo, worklog |
 | Tài liệu thông số Tuần 1 (`docs/Week1_Parameters_and_LabRole.md`) | Gemini (Antigravity) | Định dạng khung bảng Markdown tổng hợp thông số hạ tầng | Kiểm tra và đối chiếu lại từng Resource ID, CIDR, Security Group rule và ARN `LabRole` cho khớp thực tế |
 | Sơ đồ kiến trúc v1 (`diagrams/architecture-v1.drawio`) | Gemini (Antigravity) | Lấy ý tưởng bố cục và sinh mã XML cho bản thảo đầu tiên trên draw.io | Tự kiểm tra lại kiến trúc và chỉnh sửa (sửa luồng traffic qua IGW, bổ sung `Target Group`, `Task Definition`, chỉnh nhãn tránh chồng chéo và xuất `diagrams/architecture-v1.png`) |
 
