@@ -8,8 +8,9 @@
 
 | Part of the work | AI tool | What you asked / used it for | How you checked and adapted the result |
 | --- | --- | --- | --- |
-| Khởi tạo cấu trúc Git repository & boilerplate ban đầu (`app.py`, `Dockerfile`, `template.yaml`, `buildspec.yml`, `locustfile.py`, `docs/*`) | Gemini (Antigravity) | Tạo khung thư mục chuẩn nộp bài, ứng dụng Flask mẫu, Dockerfile multi-stage non-root, CloudFormation template dùng `LabRole`, buildspec đẩy custom metric và khung tài liệu báo cáo/worklog | Đọc hiểu toàn bộ các tệp; kiểm tra cú pháp CloudFormation/YAML; chạy build Docker local kiểm tra `/health` và non-root user; điều chỉnh tham số (`VpcCidr`, `TaskCpu`, `TaskMemory`, `AlertEmail`, `ProjectTag`, `OwnerTag`) và tự triển khai trên AWS Academy Learner Lab |
-| Tổng hợp tài liệu thông số hạ tầng Tuần 1 | Gemini | Định dạng bảng ghi nhận các mã ID tài nguyên trong `Week1_Parameters_and_LabRole.md` | Đối chiếu lại từng ID và ARN thực tế trên AWS Console |
+| Tham khảo cấu trúc thư mục & khung mẫu ban đầu (`app/*`, `infrastructure/*`, `load-test/*`, `docs/*`) | Gemini (Antigravity) | Gợi ý cách tổ chức thư mục nộp bài, khung mẫu khởi tạo và định dạng báo cáo, worklog | Rà soát lại toàn bộ cấu trúc, lược bỏ phần dư thừa; bổ sung tham số `LabRoleArn` vào `infrastructure/template.yaml` cho phù hợp Learner Lab (commit `afe4d69`) và giữ các tệp code/template ở mức khung tham khảo để tự hiệu chỉnh, chạy thực tế ở Tuần 2–4 |
+| Tài liệu thông số Tuần 1 (`docs/Week1_Parameters_and_LabRole.md`) | Gemini (Antigravity) | Định dạng khung bảng Markdown tổng hợp thông số hạ tầng | Kiểm tra và đối chiếu lại từng Resource ID, CIDR, Security Group rule và ARN `LabRole` cho khớp thực tế |
+| Sơ đồ kiến trúc v1 (`diagrams/architecture-v1.drawio`) | Gemini (Antigravity) | Lấy ý tưởng bố cục và sinh mã XML cho bản thảo đầu tiên trên draw.io | Tự kiểm tra lại kiến trúc và chỉnh sửa (sửa luồng traffic qua IGW, bổ sung `Target Group`, `Task Definition`, chỉnh nhãn tránh chồng chéo và xuất `diagrams/architecture-v1.png`) |
 
 ---
 
