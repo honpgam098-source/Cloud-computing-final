@@ -50,15 +50,15 @@
 
 ## Thành viên 2: Trần Ngọc Phương Thùy (`24110346`) — Container & Tự động hóa
 
-### Week 1 (from ____/____ to ____/____) — Nền tảng Container & CI/CD
+### Week 1 (10/12/2026) — Nền tảng Container & CI/CD
 | Date | Task performed | Hours | AWS services / resources | Evidence (link / file) | Problems & how solved |
 | --- | --- | --- | --- | --- | --- |
-| ____/____ | Nghiên cứu ECR, CodeBuild/CodePipeline, CloudFormation, Docker multi-stage, Locust | 3.0 | ECR, CodeBuild, CloudFormation | `docs/Week1_Parameters_and_LabRole.md` | |
-| ____/____ | Kiểm tra quyền Lab và `LabRole`/`LabInstanceProfile` cho ECR, CodeBuild, CodePipeline, CFN, CloudShell | 1.5 | IAM, ECR, CodeBuild, CloudShell | `evidence/week1/labrole-check-tv2.png` | |
-| ____/____ | Thiết kế luồng CI/CD & bảng tham số chung (tên, tag, CIDR, image tag, CPU/RAM) | 2.0 | Draw.io, Docs | `docs/Week1_Parameters_and_LabRole.md` | |
-| ____/____ | Tạo S3 bucket artifact và ECR repo rỗng bật `scanOnPush`, gắn tag `Project`/`Owner` | 3.5 | S3, ECR | `evidence/week1/ecr-s3-setup.png` | |
-| ____/____ | Thiết lập cấu trúc thư mục bằng chứng, review chéo sơ đồ mạng của TV1 | 2.0 | Git | Commit `...` | |
-| **Total** | | **≥ 8.0** | | | |
+| 10/12/2026 | Nghiên cứu Docker multi-stage/non-root, ECR, CodeBuild/CodePipeline, CloudFormation và Locust dựa trên khung repo | 3.0 | ECR, CodeBuild, CloudFormation, Docker, Locust | `app/Dockerfile`, `infrastructure/buildspec.yml`, `infrastructure/template.yaml`, `load-test/locustfile.py` | Chưa có nền tảng ban đầu -> đọc đối chiếu trực tiếp từng file mẫu với giải thích chi tiết |
+| 10/12/2026 | Kiểm tra quyền Lab (`851725230142`), `LabRole`, `LabInstanceProfile` và các dịch vụ phụ trách trên CloudShell | 1.5 | IAM (`LabRole`), CloudShell, ECR, S3, CFN, CodeBuild, CodePipeline | `evidence/week1/08-labrole-instanceprofile.png`, `evidence/week1/09-services-permissions.png` | `aws configure get region` ban đầu trống -> chạy `aws configure set region us-east-1`. Phát hiện `codebuild:ListProjects` và `iam:CreateRole` bị `AccessDenied` trong Learner Lab -> đã chụp bằng chứng & lên phương án dự phòng dùng GitHub Actions/Runner cho Tuần 3 |
+| 10/12/2026 | Tạo S3 artifact bucket (bật Block Public Access) và ECR repo rỗng (`scanOnPush=true`), gắn đủ tag `Project`/`Owner` | 3.5 | S3 (`ecs-fargate-adv-artifacts-851725230142`), ECR (`ecs-fargate-webapp`) | `evidence/week1/10-s3-bucket-setup.png`, `evidence/week1/11-ecr-repo-setup.png` | Đặt tên S3 bucket kèm Account ID để đảm bảo duy nhất toàn cầu |
+| 10/12/2026 | Thiết kế sơ đồ luồng CI/CD (`cicd-flow-v1`) và bổ sung bảng tham số chung, bảng phân quyền Lab vào tài liệu nhóm | 2.0 | Draw.io, Docs | `diagrams/cicd-flow-v1.drawio`, `docs/Week1_Parameters_and_LabRole.md` | Cập nhật thêm lưu ý fallback khi CodeBuild bị chặn trong Learner Lab |
+| 10/12/2026 | Tổ chức thư mục bằng chứng `evidence/week1/`, cập nhật Worklog/AI Declaration và review chéo thông số với TV1 | 2.0 | Git (nhánh `thuy/container-cicd`) | `docs/Worklog_Template.md`, `docs/AI_Usage_Declaration.md` | 
+| **Total** | | **12.0** | | | |
 
 ### Week 2 (from ____/____ to ____/____) — Đóng gói App & Đẩy Image lên ECR
 | Date | Task performed | Hours | AWS services / resources | Evidence (link / file) | Problems & how solved |

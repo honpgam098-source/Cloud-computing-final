@@ -9,10 +9,11 @@
 
 | Parameter | Verified Value | Notes |
 | --- | --- | --- |
-| **AWS Account ID** | `0435-8699-1426` (`043586991426`) | AWS Academy Learner Lab account (Member 1) |
+| **AWS Account ID (Member 1)** | `0435-8699-1426` (`043586991426`) | AWS Academy Learner Lab account (Member 1 — Hạ tầng & Giám sát) |
+| **AWS Account ID (Member 2)** | `8517-2523-0142` (`851725230142`) | AWS Academy Learner Lab account (Member 2 — Container & Tự động hóa) |
 | **AWS Region** | `us-east-1` (US East - N. Virginia) | Tuân thủ giới hạn vùng của Learner Lab (`us-east-1` / `us-west-2`) |
 | **Mandatory Tag — `Project`** | `ECS-Fargate-Advanced` | Gắn đồng bộ cho toàn bộ tài nguyên |
-| **Mandatory Tag — `Owner`** | `Vo Thi Hong Gam` | Chủ sở hữu hạ tầng Tuần 1 |
+| **Mandatory Tag — `Owner`** | `Vo Thi Hong Gam` (TV1) / `TranNgocPhuongThuy` (TV2) | Chủ sở hữu tài nguyên theo từng Lab cá nhân |
 | **Cost Control Note** | **Không dùng NAT Gateway** (kiến trúc 2 Public Subnets + IGW) | Tiết kiệm chi phí giờ chạy & data processing của NAT Gateway. Các tài nguyên smoke test nginx Tuần 1 (`nginx-test-service`, `ecs-test-alb`, `ecs-test-tg`) đã được scale về `0` và xóa sạch sau khi kiểm thử ([07-cleanup-ecs-zero.png](../evidence/week1/07-cleanup-ecs-zero.png)). |
 
 ---
@@ -21,9 +22,10 @@
 
 | Attribute | Verified Value | Notes |
 | --- | --- | --- |
-| **Role Name** | `LabRole` | Role dựng sẵn trong AWS Academy Learner Lab |
-| **Role ARN** | `arn:aws:iam::043586991426:role/LabRole` | Truyền trực tiếp qua tham số `LabRoleArn` của `infrastructure/template.yaml` |
-| **Usage** | **ECS Task Execution Role** & **ECS Task Role** | Learner Lab chặn quyền tạo mới IAM User/Group/Role (`iam:CreateRole`, `iam:CreateUser`), bắt buộc tái sử dụng `LabRole`. |
+| **Role Name** | `LabRole` & `LabInstanceProfile` | Role / Instance Profile dựng sẵn trong AWS Academy Learner Lab |
+| **Role ARN (Member 1)** | `arn:aws:iam::043586991426:role/LabRole` | Truyền trực tiếp qua tham số `LabRoleArn` của `infrastructure/template.yaml` |
+| **Role ARN (Member 2)** | `arn:aws:iam::851725230142:role/LabRole` | Đã xác minh tồn tại kèm `arn:aws:iam::851725230142:instance-profile/LabInstanceProfile` |
+| **Usage** | **ECS Task Execution Role**, **ECS Task Role**, **CloudFormation / EC2** | Learner Lab chặn quyền tạo mới IAM User/Group/Role (`iam:CreateRole`, `iam:CreateUser`), bắt buộc tái sử dụng `LabRole`. |
 
 ---
 
@@ -48,7 +50,9 @@
 
 ---
 
-## 5. Compute (ECS Cluster) & Smoke-Test Alignment
+## 5. Compute (ECS Cluster), Storage (S3), Registry (ECR) & Shared Parameters
+
+### 5.1. ECS Cluster & Smoke-Test Alignment (Member 1)
 
 | Parameter | Verified Value | Notes |
 | --- | --- | --- |
@@ -56,6 +60,31 @@
 | **Capacity Provider** | AWS Fargate (`FARGATE` / `FARGATE_SPOT`) | Serverless container compute, không quản lý EC2 host |
 | **Current State** | `Active` (`0 active services`, `0 running tasks`) | Service smoke test (`nginx-test-service`), ALB (`ecs-test-alb`), và Target Group (`ecs-test-tg`) đã dọn dẹp sau kiểm thử |
 | **Week 2 CloudFormation Overrides** | `LabRoleArn=arn:aws:iam::043586991426:role/LabRole`, `VpcCidr=10.0.0.0/16`, `TaskCpu=256`, `TaskMemory=512`, `DesiredCount=2`, `ContainerPort=5000`, `HealthCheckPath=/health` | Dùng cho triển khai tự động hóa trong `infrastructure/template.yaml` |
+
+### 5.2. S3 Artifact Bucket, ECR Repository & CI/CD Parameters (Member 2)
+
+| Parameter | Verified Value | Notes |
+| --- | --- | --- |
+| **S3 Artifact Bucket** | `ecs-fargate-adv-artifacts-851725230142` | Region `us-east-1`, Block Public Access: `Enabled`, Tags `Project=ECS-Fargate-Advanced`, `Owner=TranNgocPhuongThuy` |
+| **ECR Repository Name** | `ecs-fargate-webapp` | Bật `scanOnPush=true`, Tags `Project=ECS-Fargate-Advanced`, `Owner=TranNgocPhuongThuy` |
+| **ECR Repository URI** | `851725230142.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp` | Dùng để push image `v1`, `v2`, `latest` ở Tuần 2 và truyền vào `ImageUri` của `template.yaml` |
+| **Image Tag Convention** | `v1`, `v2`, `latest`, `<commit>-<timestamp>` | Thống nhất giữa Dockerfile / ECR / CloudFormation / CI/CD |
+| **Task Sizing & App Port** | `TaskCpu=256` (`0.25 vCPU`), `TaskMemory=512` (`512 MiB`), `ContainerPort=5000`, `HealthCheckPath=/health` | Cấu hình chuẩn cho Flask app (`app/app.py`, `app/Dockerfile`) |
+| **Image Size Alarm Threshold** | `250 MB` (`Custom/ECS-CI-CD` → `ImageSizeMB`) | Kiểm tra và đẩy custom metric qua `put-metric-data` trong `infrastructure/buildspec.yml` |
+
+### 5.3. Kết quả kiểm tra quyền dịch vụ AWS Learner Lab (Tuần 1)
+
+| Dịch vụ / Thao tác | Thành viên kiểm tra | Trạng thái | Ghi chú thực tế |
+| --- | --- | --- | --- |
+| VPC, Subnets, IGW, Route Table, Security Groups | TV1 (`043586991426`) | Dùng được | Đã dựng và chạy smoke test thành công |
+| ECS Fargate, ALB, Target Group, `LabRole` | TV1 (`043586991426`) | Dùng được | Chạy thành công 2 tasks `nginx` đa AZ rồi scale về `0` |
+| CloudShell, `LabRole`, `LabInstanceProfile` | TV2 (`851725230142`) | Dùng được | Đã xác minh qua `aws sts get-caller-identity` và `aws iam get-role` / `get-instance-profile` |
+| Amazon ECR (`create-repository`, `describe-repositories`, `scanOnPush`) | TV2 (`851725230142`) | Dùng được | Đã tạo repo `ecs-fargate-webapp` thành công |
+| Amazon S3 (`create-bucket`, `put-public-access-block`, `put-bucket-tagging`) | TV2 (`851725230142`) | Dùng được | Đã tạo bucket `ecs-fargate-adv-artifacts-851725230142` |
+| AWS CloudFormation (`list-stacks`) | TV2 (`851725230142`) | Dùng được | Truy vấn stack thành công |
+| AWS CodePipeline (`list-pipelines`) | TV2 (`851725230142`) | Dùng được (list) | Cần kiểm tra thêm quyền tạo pipeline/GitHub connection ở Tuần 3 |
+| **AWS CodeBuild (`codebuild:ListProjects`)** | TV2 (`851725230142`) | **Bị chặn** | `AccessDeniedException`: role `voclabs` không được cấp quyền `codebuild:ListProjects`. Dự phòng Tuần 3: dùng **GitHub Actions** hoặc **EC2 / CloudShell runner** chạy đúng quy trình `infrastructure/buildspec.yml`. |
+| **IAM (`iam:CreateRole`)** | TV1 & TV2 | **Bị chặn** | `AccessDenied`: Learner Lab cấm tạo IAM role mới, bắt buộc dùng `LabRole`. |
 
 ---
 
@@ -70,6 +99,10 @@
 | 5 | `evidence/week1/05-ecs-tasks-running.png` | Xác nhận smoke test `nginx-test-service` chạy thành công trên `ecs-project-cluster` (Fargate Multi-AZ) trước khi dọn dẹp. |
 | 6 | `evidence/week1/06-alb-nginx-browser.png` | Xác nhận truy cập thành công trang nginx qua DNS của `ecs-test-alb` (`ecs-test-tg`). |
 | 7 | `evidence/week1/07-cleanup-ecs-zero.png` | Bằng chứng tối ưu chi phí cuối buổi Tuần 1: `ecs-project-cluster` ở trạng thái `Active` với `0 active services`, `0 running tasks`; `ecs-test-alb` và `ecs-test-tg` đã xóa. |
+| 8 | `evidence/week1/08-labrole-instanceprofile.png` | Xác nhận Account ID `8517-2523-0142` (TV2), Region `us-east-1`, `LabRole` (`arn:aws:iam::851725230142:role/LabRole`) và `LabInstanceProfile`. |
+| 9 | `evidence/week1/09-services-permissions.png` | Kiểm chứng quyền dịch vụ Lab của TV2: `ECR`, `S3`, `CloudFormation`, `CodePipeline` chạy được; `CodeBuild` và `iam:CreateRole` bị chặn (`AccessDenied`). |
+| 10 | `evidence/week1/10-s3-bucket-setup.png` | Xác nhận S3 bucket `ecs-fargate-adv-artifacts-851725230142` đã bật Block Public Access và gắn đủ tag `Project` / `Owner`. |
+| 11 | `evidence/week1/11-ecr-repo-setup.png` | Xác nhận ECR repository `ecs-fargate-webapp` đã tạo với `scanOnPush=true` và gắn đủ tag `Project` / `Owner`. |
 
 ---
 
@@ -87,10 +120,10 @@
   - [x] Xác nhận tạo/cấu hình thành công VPC, 2 Public Subnets (2 AZ), IGW, Route Table, Security Groups.
   - [x] Xác nhận tạo và kiểm thử thành công ALB (`ecs-test-alb`), Target Group (`ecs-test-tg`), ECS Cluster (`ecs-project-cluster`) và `LabRole`.
   - [x] Đã scale service về `0` và xóa tài nguyên smoke test cuối buổi.
-- [ ] **Thành viên 2 (`24110346` — Trần Ngọc Phương Thùy):**
-  - [ ] Xác nhận truy cập AWS CloudShell (hoặc EC2 với `LabInstanceProfile`) để build/push Docker image.
-  - [ ] Xác nhận tạo Amazon ECR repository (`scanOnPush=true`) và S3 bucket gắn tag `Project=ECS-Fargate-Advanced`, `Owner=Tran Ngoc Phuong Thuy`.
-  - [ ] Xác nhận quyền CloudFormation & CodeBuild sử dụng `LabRole` để build, push ECR, gọi `cloudwatch:PutMetricData` và `ecs:UpdateService`.
+- [x] **Thành viên 2 (`24110346` — Trần Ngọc Phương Thùy):**
+  - [x] Xác nhận truy cập AWS CloudShell (`us-east-1`, Account `851725230142`) và kiểm chứng tồn tại `LabRole` & `LabInstanceProfile` (`08-labrole-instanceprofile.png`).
+  - [x] Xác nhận tạo Amazon ECR repository `ecs-fargate-webapp` (`scanOnPush=true`) và S3 bucket `ecs-fargate-adv-artifacts-851725230142` gắn tag `Project=ECS-Fargate-Advanced`, `Owner=TranNgocPhuongThuy` (`10-s3-bucket-setup.png`, `11-ecr-repo-setup.png`).
+  - [x] Kiểm tra quyền CloudFormation, CodePipeline, CodeBuild: `CloudFormation` & `CodePipeline (list)` dùng được; ghi nhận **`CodeBuild` và `iam:CreateRole` bị chặn (`AccessDenied`)** trong Learner Lab (`09-services-permissions.png`) và chốt phương án dự phòng Tuần 3.
 
 ### C. Lệnh CLI kiểm tra nhanh quyền & tài khoản (chạy trên CloudShell)
 ```bash
