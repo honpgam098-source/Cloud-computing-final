@@ -78,8 +78,8 @@
 | --- | --- | --- | --- |
 | VPC, Subnets, IGW, Route Table, Security Groups | TV1 (`043586991426`) | Dùng được | Đã dựng và chạy smoke test thành công |
 | ECS Fargate, ALB, Target Group, `LabRole` | TV1 (`043586991426`) | Dùng được | Chạy thành công 2 tasks `nginx` đa AZ rồi scale về `0` |
-| Amazon CloudWatch (`cloudwatch:*`, `logs:*`) | TV1 (`043586991426`) | Đủ quyền tạo Alarm (HealthyHost, 5xx, CPU/RAM, ECR Size) và Log Group `/ecs/...` |
-| Amazon SNS (`sns:*`) | TV1 (`043586991426`) | Đủ quyền tạo Topic và gửi Email Alert khi CloudWatch Alarm kích hoạt |
+| Amazon CloudWatch (`cloudwatch:*`, `logs:*`) | TV1 (`043586991426`) | Dùng được | Đủ quyền tạo Alarm (HealthyHost, 5xx, CPU/RAM, ECR Size) và Log Group `/ecs/...` |
+| Amazon SNS (`sns:*`) | TV1 (`043586991426`) | Dùng được | Đủ quyền tạo Topic và gửi Email Alert khi CloudWatch Alarm kích hoạt |
 | CloudShell, `LabRole`, `LabInstanceProfile` | TV2 (`851725230142`) | Dùng được | Đã xác minh qua `aws sts get-caller-identity` và `aws iam get-role` / `get-instance-profile` |
 | Amazon ECR (`create-repository`, `describe-repositories`, `scanOnPush`) | TV2 (`851725230142`) | Dùng được | Đã tạo repo `ecs-fargate-webapp` thành công |
 | Amazon S3 (`create-bucket`, `put-public-access-block`, `put-bucket-tagging`) | TV2 (`851725230142`) | Dùng được | Đã tạo bucket `ecs-fargate-adv-artifacts-851725230142` |
