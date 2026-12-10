@@ -57,7 +57,7 @@
 | 10/12/2026 | Kiểm tra quyền Lab (`851725230142`), `LabRole`, `LabInstanceProfile` và các dịch vụ phụ trách trên CloudShell | 1.5 | IAM (`LabRole`), CloudShell, ECR, S3, CFN, CodeBuild, CodePipeline | `evidence/week1/08-labrole-instanceprofile.png`, `evidence/week1/09-services-permissions.png` | `aws configure get region` ban đầu trống -> chạy `aws configure set region us-east-1`. Phát hiện `codebuild:ListProjects` và `iam:CreateRole` bị `AccessDenied` trong Learner Lab -> đã chụp bằng chứng & lên phương án dự phòng dùng GitHub Actions/Runner cho Tuần 3 |
 | 10/12/2026 | Tạo S3 artifact bucket (bật Block Public Access) và ECR repo rỗng (`scanOnPush=true`), gắn đủ tag `Project`/`Owner` | 1.5 | S3 (`ecs-fargate-adv-artifacts-851725230142`), ECR (`ecs-fargate-webapp`) | `evidence/week1/10-s3-bucket-setup.png`, `evidence/week1/11-ecr-repo-setup.png` | Đặt tên S3 bucket kèm Account ID để đảm bảo duy nhất toàn cầu |
 | 10/12/2026 | Thiết kế sơ đồ luồng CI/CD (`cicd-flow-v1`) và bổ sung bảng tham số chung, bảng phân quyền Lab vào tài liệu nhóm | 1.5 | Draw.io, Docs | `diagrams/cicd-flow-v1.drawio`, `diagrams/cicd-flow-v1.png`, `docs/Week1_Parameters_and_LabRole.md` | Cập nhật thêm lưu ý fallback khi CodeBuild bị chặn trong Learner Lab |
-| 10/12/2026 | Tổ chức thư mục bằng chứng `evidence/week1/`, cập nhật Worklog/AI Declaration và review chéo thông số với TV1 | 1.0 | Git (nhánh `thuy/container-cicd`) | `docs/Worklog_Template.md`, `docs/AI_Usage_Declaration.md` | |
+| 10/12/2026 | Tổ chức thư mục bằng chứng `evidence/week1/`, cập nhật Worklog và review chéo thông số với TV1 | 1.0 | Git (nhánh `thuy/container-cicd`) | `docs/Worklog_Template.md`| |
 | **Total** | | **8.0** | | | |
 
 ### Week 2 (from ____/____ to ____/____) — Đóng gói App & Đẩy Image lên ECR
