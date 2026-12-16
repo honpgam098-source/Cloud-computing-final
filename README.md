@@ -1,6 +1,5 @@
 # Containerizing a Web Application and Deploying to Amazon ECS Fargate (Advanced Round)
 
-> **Lưu ý khi nộp bài:** Đổi tên thư mục gốc từ `PXXX_24110205_24110346` sang đúng mã đề tài `P<MaDeTai>_24110205_24110346` (ví dụ: `P027_24110205_24110346`).
 
 ## 1. Thông tin nhóm & Quy ước chung
 
