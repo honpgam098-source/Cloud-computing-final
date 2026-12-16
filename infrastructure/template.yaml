@@ -1,256 +1,153 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  AWS Academy Learner Lab - Containerizing a Web Application and Deploying to
-  Amazon ECS Fargate (Advanced Round). Provisions Multi-AZ VPC, Security Groups,
-  ALB, ECS Fargate Cluster/Service using existing LabRole, CloudWatch Logs,
-  Dashboard, SNS Topic, and CloudWatch Alarms.
+  AWS Academy Learner Lab - Week 2 Application Layer Stack.
+  Reuses existing Week 1 Multi-AZ VPC, Public Subnets, Security Groups, ECS Cluster,
+  and pre-created LabRole to deploy the containerized Flask app behind an ALB on Fargate.
+  (No IAM Roles/Users and no NAT Gateway are created.)
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "1. Existing Week 1 Network & Security Infrastructure"
+        Parameters:
+          - VpcId
+          - PublicSubnet1Id
+          - PublicSubnet2Id
+          - AlbSecurityGroupId
+          - TaskSecurityGroupId
+      - Label:
+          default: "2. ECS Cluster, IAM LabRole & Container Configuration"
+        Parameters:
+          - ClusterName
+          - LabRoleArn
+          - ImageUri
+          - ContainerPort
+          - DesiredCount
+      - Label:
+          default: "3. Mandatory Governance Tags"
+        Parameters:
+          - ProjectTag
+          - OwnerTag
 
 Parameters:
-  VpcCidr:
+  VpcId:
     Type: String
-    Default: "10.0.0.0/16"
-    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
-    Description: CIDR block for the VPC (e.g., 10.0.0.0/16)
+    Default: "vpc-0660fe5fd4e6a5ff1"
+    AllowedPattern: '^vpc-[0-9a-f]+$'
+    Description: Existing Week 1 VPC ID (TV1 default = ecs-project-vpc)
 
-  TaskCpu:
+  PublicSubnet1Id:
     Type: String
-    Default: "256"
-    AllowedValues: ["256", "512", "1024"]
-    Description: Fargate Task CPU units (256 = 0.25 vCPU, 512 = 0.5 vCPU, 1024 = 1 vCPU)
+    Default: "subnet-028a9ee1e4d9d6fee"
+    AllowedPattern: '^subnet-[0-9a-f]+$'
+    Description: Existing Public Subnet ID in AZ 1 / us-east-1a (TV1 default = ecs-public-subnet-1a)
 
-  TaskMemory:
+  PublicSubnet2Id:
     Type: String
-    Default: "512"
-    AllowedValues: ["512", "1024", "2048"]
-    Description: Fargate Task Memory in MiB (must match valid Fargate CPU/Memory combinations)
+    Default: "subnet-0bbabd973a1fb6aed"
+    AllowedPattern: '^subnet-[0-9a-f]+$'
+    Description: Existing Public Subnet ID in AZ 2 / us-east-1b (TV1 default = ecs-public-subnet-1b)
 
-  DesiredCount:
-    Type: Number
-    Default: 2
-    MinValue: 0
-    MaxValue: 4
-    Description: Desired number of ECS tasks (set to 2 for Multi-AZ HA, 0 to pause after lab session)
+  AlbSecurityGroupId:
+    Type: String
+    Default: "sg-068cb50bc215af22f"
+    AllowedPattern: '^sg-[0-9a-f]+$'
+    Description: Existing ALB Security Group ID allowing HTTP :80 from 0.0.0.0/0 (TV1 default = ecs-alb-sg)
+
+  TaskSecurityGroupId:
+    Type: String
+    Default: "sg-0e56723b10d3f7971"
+    AllowedPattern: '^sg-[0-9a-f]+$'
+    Description: Existing ECS Task Security Group ID (TV1 default = ecs-task-sg)
+
+  ClusterName:
+    Type: String
+    Default: "ecs-project-cluster"
+    MinLength: 1
+    Description: Existing ECS Cluster name from Week 1
+
+  LabRoleArn:
+    Type: String
+    Default: "arn:aws:iam::043586991426:role/LabRole"
+    AllowedPattern: '^arn:aws[a-z-]*:iam::\d{12}:role/.+$'
+    Description: Pre-existing Learner Lab LabRole ARN of the deploying AWS account
 
   ImageUri:
     Type: String
-    Default: "public.ecr.aws/nginx/nginx:alpine"
-    Description: Container image URI (use ECR URI for Flask app; nginx default allows Week 1 smoke test)
+    MinLength: 5
+    Description: >
+      Amazon ECR Image URI in the SAME AWS account running this stack
+      (e.g., 043586991426.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp:v1)
 
   ContainerPort:
     Type: Number
     Default: 5000
     MinValue: 1
     MaxValue: 65535
-    Description: Container listening port (5000 for Flask app, 80 for Week 1 nginx test)
+    Description: Listening port exposed by the Flask container (default 5000)
 
-  HealthCheckPath:
-    Type: String
-    Default: "/health"
-    Description: ALB Target Group health check path (/health for Flask app, / for Week 1 nginx test)
-
-  AlertEmail:
-    Type: String
-    Default: ""
-    Description: Optional email address for CloudWatch Alarm SNS notifications (leave blank to skip subscription)
+  DesiredCount:
+    Type: Number
+    Default: 2
+    MinValue: 0
+    MaxValue: 4
+    Description: Desired ECS Fargate task count across 2 AZs (2 for Multi-AZ, 0 to pause after lab)
 
   ProjectTag:
     Type: String
     Default: "ECS-Fargate-Advanced"
-    Description: Mandatory Project tag applied to all AWS resources
+    MinLength: 1
+    Description: Mandatory Project tag applied to all taggable resources
 
   OwnerTag:
     Type: String
-    Default: "VoThiHongGam-TranNgocPhuongThuy"
-    Description: Mandatory Owner tag (replace with member name for individual Lab accounts)
-
-  LabRoleArn:
-    Type: String
-    Default: ""
-    AllowedPattern: '^$|^arn:aws[a-z-]*:iam::\d{12}:role/.+$'
-    Description: ARN of existing Learner Lab LabRole (e.g., arn:aws:iam::123456789012:role/LabRole); leave blank to auto-resolve LabRole in current account
-
-Conditions:
-  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
-  HasLabRoleArn: !Not [!Equals [!Ref LabRoleArn, ""]]
+    Default: "Vo Thi Hong Gam"
+    MinLength: 1
+    Description: Mandatory Owner tag identifying the deploying member
 
 Resources:
   # ============================================================================
-  # 1. Networking (Multi-AZ VPC with 2 Public Subnets - No NAT Gateway cost)
+  # 1. Least-Privilege Security Group Ingress (ALB SG -> ECS Task SG :5000)
   # ============================================================================
-  VPC:
-    Type: AWS::EC2::VPC
+  ECSTaskSecurityGroupIngress:
+    Type: AWS::EC2::SecurityGroupIngress
     Properties:
-      CidrBlock: !Ref VpcCidr
-      EnableDnsSupport: true
-      EnableDnsHostnames: true
-      Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-vpc"
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  InternetGateway:
-    Type: AWS::EC2::InternetGateway
-    Properties:
-      Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-igw"
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  VPCGatewayAttachment:
-    Type: AWS::EC2::VPCGatewayAttachment
-    Properties:
-      VpcId: !Ref VPC
-      InternetGatewayId: !Ref InternetGateway
-
-  PublicSubnet1:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref VPC
-      AvailabilityZone: !Select [0, !GetAZs ""]
-      CidrBlock: !Select [0, !Cidr [!Ref VpcCidr, 4, 8]]
-      MapPublicIpOnLaunch: true
-      Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-public-subnet-az1"
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  PublicSubnet2:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref VPC
-      AvailabilityZone: !Select [1, !GetAZs ""]
-      CidrBlock: !Select [1, !Cidr [!Ref VpcCidr, 4, 8]]
-      MapPublicIpOnLaunch: true
-      Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-public-subnet-az2"
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  PublicRouteTable:
-    Type: AWS::EC2::RouteTable
-    Properties:
-      VpcId: !Ref VPC
-      Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-public-rt"
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  DefaultPublicRoute:
-    Type: AWS::EC2::Route
-    DependsOn: VPCGatewayAttachment
-    Properties:
-      RouteTableId: !Ref PublicRouteTable
-      DestinationCidrBlock: "0.0.0.0/0"
-      GatewayId: !Ref InternetGateway
-
-  PublicSubnet1RouteTableAssociation:
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      SubnetId: !Ref PublicSubnet1
-      RouteTableId: !Ref PublicRouteTable
-
-  PublicSubnet2RouteTableAssociation:
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      SubnetId: !Ref PublicSubnet2
-      RouteTableId: !Ref PublicRouteTable
+      GroupId: !Ref TaskSecurityGroupId
+      IpProtocol: tcp
+      FromPort: !Ref ContainerPort
+      ToPort: !Ref ContainerPort
+      SourceSecurityGroupId: !Ref AlbSecurityGroupId
+      Description: !Sub "Allow TCP ${ContainerPort} from ALB Security Group (${AlbSecurityGroupId}) only"
 
   # ============================================================================
-  # 2. Security Groups (Least-Privilege: ALB -> ECS Task only)
+  # 2. CloudWatch Log Group for ECS Fargate Container Logs
   # ============================================================================
-  ALBSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
+  ECSLogGroup:
+    Type: AWS::Logs::LogGroup
     Properties:
-      GroupDescription: Allow HTTP traffic from Internet to Application Load Balancer
-      VpcId: !Ref VPC
-      SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: 80
-          ToPort: 80
-          CidrIp: "0.0.0.0/0"
-          Description: Allow HTTP from Internet
-      SecurityGroupEgress:
-        - IpProtocol: -1
-          CidrIp: "0.0.0.0/0"
+      LogGroupName: /ecs/ecs-project-app
+      RetentionInDays: 7
       Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-alb-sg"
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  ECSTaskSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: Allow inbound traffic only from ALB Security Group on ContainerPort
-      VpcId: !Ref VPC
-      SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: !Ref ContainerPort
-          ToPort: !Ref ContainerPort
-          SourceSecurityGroupId: !Ref ALBSecurityGroup
-          Description: Allow traffic from ALB only
-      SecurityGroupEgress:
-        - IpProtocol: -1
-          CidrIp: "0.0.0.0/0"
-      Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-ecs-task-sg"
         - Key: Project
           Value: !Ref ProjectTag
         - Key: Owner
           Value: !Ref OwnerTag
 
   # ============================================================================
-  # 3. Application Load Balancer & Target Group
+  # 3. Application Load Balancer, Target Group & HTTP :80 Listener
   # ============================================================================
-  ApplicationLoadBalancer:
-    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
-    Properties:
-      Name: !Sub "${AWS::StackName}-alb"
-      Scheme: internet-facing
-      Type: application
-      IpAddressType: ipv4
-      SecurityGroups:
-        - !Ref ALBSecurityGroup
-      Subnets:
-        - !Ref PublicSubnet1
-        - !Ref PublicSubnet2
-      Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-alb"
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
   ALBTargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
       Name: !Sub "${AWS::StackName}-tg"
-      VpcId: !Ref VPC
-      Port: !Ref ContainerPort
-      Protocol: HTTP
+      VpcId: !Ref VpcId
       TargetType: ip
+      Protocol: HTTP
+      Port: !Ref ContainerPort
       HealthCheckEnabled: true
       HealthCheckProtocol: HTTP
-      HealthCheckPath: !Ref HealthCheckPath
+      HealthCheckPath: /health
       HealthCheckIntervalSeconds: 30
       HealthCheckTimeoutSeconds: 5
       HealthyThresholdCount: 2
@@ -259,10 +156,30 @@ Resources:
         HttpCode: "200"
       TargetGroupAttributes:
         - Key: deregistration_delay.timeout_seconds
-          Value: "30"
+          Value: "15"
       Tags:
         - Key: Name
           Value: !Sub "${AWS::StackName}-tg"
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ApplicationLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub "${AWS::StackName}-alb"
+      Scheme: internet-facing
+      Type: application
+      IpAddressType: ipv4
+      SecurityGroups:
+        - !Ref AlbSecurityGroupId
+      Subnets:
+        - !Ref PublicSubnet1Id
+        - !Ref PublicSubnet2Id
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-alb"
         - Key: Project
           Value: !Ref ProjectTag
         - Key: Owner
@@ -279,34 +196,8 @@ Resources:
           TargetGroupArn: !Ref ALBTargetGroup
 
   # ============================================================================
-  # 4. ECS Fargate Cluster, Task Definition & Service (Uses Learner Lab LabRole)
+  # 4. ECS Fargate Task Definition & Service (Reuses LabRole & Week 1 Cluster)
   # ============================================================================
-  ECSLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/ecs/${AWS::StackName}"
-      RetentionInDays: 7
-      Tags:
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  ECSCluster:
-    Type: AWS::ECS::Cluster
-    Properties:
-      ClusterName: !Sub "${AWS::StackName}-cluster"
-      ClusterSettings:
-        - Name: containerInsights
-          Value: enabled
-      Tags:
-        - Key: Name
-          Value: !Sub "${AWS::StackName}-cluster"
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
   ECSTaskDefinition:
     Type: AWS::ECS::TaskDefinition
     Properties:
@@ -314,19 +205,12 @@ Resources:
       NetworkMode: awsvpc
       RequiresCompatibilities:
         - FARGATE
-      Cpu: !Ref TaskCpu
-      Memory: !Ref TaskMemory
-      # AWS Academy Learner Lab constraint: must reuse pre-created LabRole
-      ExecutionRoleArn: !If
-        - HasLabRoleArn
-        - !Ref LabRoleArn
-        - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole"
-      TaskRoleArn: !If
-        - HasLabRoleArn
-        - !Ref LabRoleArn
-        - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole"
+      Cpu: "256"
+      Memory: "512"
+      ExecutionRoleArn: !Ref LabRoleArn
+      TaskRoleArn: !Ref LabRoleArn
       ContainerDefinitions:
-        - Name: webapp
+        - Name: flask-webapp
           Image: !Ref ImageUri
           Essential: true
           PortMappings:
@@ -337,6 +221,8 @@ Resources:
               Value: !Sub "${ContainerPort}"
             - Name: AWS_REGION
               Value: !Ref AWS::Region
+            - Name: APP_ENV
+              Value: production
           LogConfiguration:
             LogDriver: awslogs
             Options:
@@ -344,6 +230,8 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: ecs
       Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-task"
         - Key: Project
           Value: !Ref ProjectTag
         - Key: Owner
@@ -351,10 +239,12 @@ Resources:
 
   ECSService:
     Type: AWS::ECS::Service
-    DependsOn: ALBListener
+    DependsOn:
+      - ALBListener
+      - ECSTaskSecurityGroupIngress
     Properties:
       ServiceName: !Sub "${AWS::StackName}-service"
-      Cluster: !Ref ECSCluster
+      Cluster: !Ref ClusterName
       TaskDefinition: !Ref ECSTaskDefinition
       LaunchType: FARGATE
       DesiredCount: !Ref DesiredCount
@@ -369,291 +259,42 @@ Resources:
         AwsvpcConfiguration:
           AssignPublicIp: ENABLED
           Subnets:
-            - !Ref PublicSubnet1
-            - !Ref PublicSubnet2
+            - !Ref PublicSubnet1Id
+            - !Ref PublicSubnet2Id
           SecurityGroups:
-            - !Ref ECSTaskSecurityGroup
+            - !Ref TaskSecurityGroupId
       LoadBalancers:
-        - ContainerName: webapp
+        - ContainerName: flask-webapp
           ContainerPort: !Ref ContainerPort
           TargetGroupArn: !Ref ALBTargetGroup
+      PropagateTags: SERVICE
       Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-service"
         - Key: Project
           Value: !Ref ProjectTag
         - Key: Owner
           Value: !Ref OwnerTag
-
-  # ============================================================================
-  # 5. Monitoring & Alerting (SNS + CloudWatch Alarms + Dashboard)
-  # ============================================================================
-  AlertTopic:
-    Type: AWS::SNS::Topic
-    Properties:
-      TopicName: !Sub "${AWS::StackName}-alerts"
-      DisplayName: !Sub "${AWS::StackName} Alerts"
-      Tags:
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  AlertEmailSubscription:
-    Type: AWS::SNS::Subscription
-    Condition: HasAlertEmail
-    Properties:
-      TopicArn: !Ref AlertTopic
-      Protocol: email
-      Endpoint: !Ref AlertEmail
-
-  HealthyHostCountAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub "${AWS::StackName}-low-healthy-hosts"
-      AlarmDescription: Triggers when healthy targets behind ALB drop below 2 tasks
-      Namespace: AWS/ApplicationELB
-      MetricName: HealthyHostCount
-      Dimensions:
-        - Name: TargetGroup
-          Value: !GetAtt ALBTargetGroup.TargetGroupFullName
-        - Name: LoadBalancer
-          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
-      Statistic: Minimum
-      Period: 60
-      EvaluationPeriods: 1
-      Threshold: 2
-      ComparisonOperator: LessThanThreshold
-      TreatMissingData: notBreaching
-      AlarmActions:
-        - !Ref AlertTopic
-      OKActions:
-        - !Ref AlertTopic
-      Tags:
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  ALBTarget5xxAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub "${AWS::StackName}-alb-target-5xx"
-      AlarmDescription: Triggers when backend ECS tasks return HTTP 5xx errors
-      Namespace: AWS/ApplicationELB
-      MetricName: HTTPCode_Target_5XX_Count
-      Dimensions:
-        - Name: TargetGroup
-          Value: !GetAtt ALBTargetGroup.TargetGroupFullName
-        - Name: LoadBalancer
-          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
-      Statistic: Sum
-      Period: 60
-      EvaluationPeriods: 1
-      Threshold: 5
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      TreatMissingData: notBreaching
-      AlarmActions:
-        - !Ref AlertTopic
-      Tags:
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  ALBElb5xxAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub "${AWS::StackName}-alb-elb-5xx"
-      AlarmDescription: Triggers when the ALB itself generates HTTP 5xx errors
-      Namespace: AWS/ApplicationELB
-      MetricName: HTTPCode_ELB_5XX_Count
-      Dimensions:
-        - Name: LoadBalancer
-          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
-      Statistic: Sum
-      Period: 60
-      EvaluationPeriods: 1
-      Threshold: 5
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      TreatMissingData: notBreaching
-      AlarmActions:
-        - !Ref AlertTopic
-      Tags:
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  ECSHighCpuAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub "${AWS::StackName}-ecs-high-cpu"
-      AlarmDescription: Triggers when ECS Service CPU utilization >= 75%
-      Namespace: AWS/ECS
-      MetricName: CPUUtilization
-      Dimensions:
-        - Name: ClusterName
-          Value: !Ref ECSCluster
-        - Name: ServiceName
-          Value: !GetAtt ECSService.Name
-      Statistic: Average
-      Period: 60
-      EvaluationPeriods: 2
-      Threshold: 75
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      TreatMissingData: notBreaching
-      AlarmActions:
-        - !Ref AlertTopic
-      OKActions:
-        - !Ref AlertTopic
-      Tags:
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  ECSHighMemoryAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub "${AWS::StackName}-ecs-high-memory"
-      AlarmDescription: Triggers when ECS Service Memory utilization >= 80%
-      Namespace: AWS/ECS
-      MetricName: MemoryUtilization
-      Dimensions:
-        - Name: ClusterName
-          Value: !Ref ECSCluster
-        - Name: ServiceName
-          Value: !GetAtt ECSService.Name
-      Statistic: Average
-      Period: 60
-      EvaluationPeriods: 2
-      Threshold: 80
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      TreatMissingData: notBreaching
-      AlarmActions:
-        - !Ref AlertTopic
-      OKActions:
-        - !Ref AlertTopic
-      Tags:
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  ECRImageSizeAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub "${AWS::StackName}-ecr-image-size"
-      AlarmDescription: Triggers when custom metric ImageSizeMB pushed by CodeBuild >= 250 MB
-      Namespace: Custom/ECS-CI-CD
-      MetricName: ImageSizeMB
-      Dimensions:
-        - Name: Project
-          Value: !Ref ProjectTag
-      Statistic: Maximum
-      Period: 300
-      EvaluationPeriods: 1
-      Threshold: 250
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      TreatMissingData: notBreaching
-      AlarmActions:
-        - !Ref AlertTopic
-      Tags:
-        - Key: Project
-          Value: !Ref ProjectTag
-        - Key: Owner
-          Value: !Ref OwnerTag
-
-  ECSDashboard:
-    Type: AWS::CloudWatch::Dashboard
-    Properties:
-      DashboardName: !Sub "${AWS::StackName}-dashboard"
-      DashboardBody: !Sub |
-        {
-          "widgets": [
-            {
-              "type": "metric",
-              "x": 0, "y": 0, "width": 12, "height": 6,
-              "properties": {
-                "title": "ECS Service CPU & Memory Utilization (%)",
-                "region": "${AWS::Region}",
-                "stat": "Average",
-                "period": 60,
-                "metrics": [
-                  [ "AWS/ECS", "CPUUtilization", "ClusterName", "${ECSCluster}", "ServiceName", "${ECSService.Name}" ],
-                  [ ".", "MemoryUtilization", ".", ".", ".", "." ]
-                ]
-              }
-            },
-            {
-              "type": "metric",
-              "x": 12, "y": 0, "width": 12, "height": 6,
-              "properties": {
-                "title": "ALB Healthy vs Unhealthy Hosts",
-                "region": "${AWS::Region}",
-                "stat": "Minimum",
-                "period": 60,
-                "metrics": [
-                  [ "AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", "${ALBTargetGroup.TargetGroupFullName}", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}" ],
-                  [ ".", "UnHealthyHostCount", ".", ".", ".", "." ]
-                ]
-              }
-            },
-            {
-              "type": "metric",
-              "x": 0, "y": 6, "width": 12, "height": 6,
-              "properties": {
-                "title": "ALB Request Count & 5XX Errors",
-                "region": "${AWS::Region}",
-                "stat": "Sum",
-                "period": 60,
-                "metrics": [
-                  [ "AWS/ApplicationELB", "RequestCount", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}" ],
-                  [ ".", "HTTPCode_Target_5XX_Count", "TargetGroup", "${ALBTargetGroup.TargetGroupFullName}", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}" ],
-                  [ ".", "HTTPCode_ELB_5XX_Count", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}" ]
-                ]
-              }
-            },
-            {
-              "type": "metric",
-              "x": 12, "y": 6, "width": 12, "height": 6,
-              "properties": {
-                "title": "ALB Target Response Time & ECR Image Size (MB)",
-                "region": "${AWS::Region}",
-                "period": 60,
-                "metrics": [
-                  [ "AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}", { "stat": "p95" } ],
-                  [ "Custom/ECS-CI-CD", "ImageSizeMB", "Project", "${ProjectTag}", { "stat": "Maximum", "yAxis": "right" } ]
-                ]
-              }
-            }
-          ]
-        }
 
 Outputs:
-  VpcId:
-    Description: VPC ID
-    Value: !Ref VPC
-  PublicSubnetIds:
-    Description: Comma-separated Public Subnet IDs across 2 AZs
-    Value: !Sub "${PublicSubnet1},${PublicSubnet2}"
-  ALBDnsName:
-    Description: DNS Name of the Application Load Balancer
+  AlbDnsName:
+    Description: DNS name of the Application Load Balancer
     Value: !GetAtt ApplicationLoadBalancer.DNSName
   ApplicationUrl:
-    Description: Public HTTP URL for the web application
+    Description: Public HTTP URL for Multi-AZ Flask web app verification
     Value: !Sub "http://${ApplicationLoadBalancer.DNSName}"
   HealthCheckUrl:
     Description: Health check endpoint URL
-    Value: !Sub "http://${ApplicationLoadBalancer.DNSName}${HealthCheckPath}"
-  ECSClusterName:
-    Description: ECS Cluster Name
-    Value: !Ref ECSCluster
-  ECSServiceName:
-    Description: ECS Service Name
+    Value: !Sub "http://${ApplicationLoadBalancer.DNSName}/health"
+  EcsClusterName:
+    Description: Target ECS Cluster name
+    Value: !Ref ClusterName
+  EcsServiceName:
+    Description: Deployed ECS Fargate Service name
     Value: !GetAtt ECSService.Name
-  AlertTopicArn:
-    Description: SNS Topic ARN for CloudWatch Alarms
-    Value: !Ref AlertTopic
-  DashboardUrl:
-    Description: CloudWatch Dashboard URL
-    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${AWS::StackName}-dashboard"
+  LogGroupName:
+    Description: CloudWatch Log Group name for container stdout/stderr logs
+    Value: !Ref ECSLogGroup
+  TargetGroupArn:
+    Description: ARN of the ALB Target Group
+    Value: !Ref ALBTargetGroup

@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # ==============================================================================
 # Stage 1: Builder - install Python dependencies into an isolated virtualenv
 # ==============================================================================
@@ -14,8 +12,7 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
 
 # ==============================================================================
 # Stage 2: Runtime - minimal image running as non-root user
