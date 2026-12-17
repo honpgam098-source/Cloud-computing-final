@@ -13,7 +13,7 @@
 | Thành viên | Tài khoản AWS Lab | Nhiệm vụ chính trong Tuần 2 | Trạng thái |
 | --- | --- | --- | --- |
 | **Thành viên 1:** Võ Thị Hồng Gấm (`24110205`) — *Infrastructure & Monitoring* | `0435-8699-1426` (`us-east-1`, `Owner=Vo Thi Hong Gam`) | Đẩy Flask image (`v1`/`latest`) lên ECR `043586991426`; cập nhật & triển khai Stack CloudFormation `ecs-fargate-week2` tái sử dụng VPC/Subnets/SGs/Cluster Tuần 1; kiểm thử Multi-AZ, `/health`, CloudWatch Logs, Failover; xóa Stack giữ ngân sách và lưu ảnh bằng chứng (`01`–`07`). | **Hoàn tất** (`DELETE_COMPLETE`) |
-| **Thành viên 2:** Trần Ngọc Phương Thùy (`24110346`) — *Container & Automation* | `8517-2523-0142` (`us-east-1`, `Owner=TranNgocPhuongThuy`) | Build & push Flask image (`v1`, `v2`) lên ECR `851725230142` kèm kiểm tra `scanOnPush`; triển khai kiểm thử E2E bằng `infrastructure/template.yaml` trên tài khoản Lab cá nhân; đối chiếu kết quả và review chéo với TV1. | **Pending** *(chờ TV2 cập nhật)* |
+| **Thành viên 2:** Trần Ngọc Phương Thùy (`24110346`) — *Container & Automation* | `8517-2523-0142` (`us-east-1`, `Owner=TranNgocPhuongThuy`) | Dựng hạ tầng nền TV2 (`ecs-tv2-vpc`, 2 Subnets, SGs, `ecs-tv2-cluster`); build & push Flask image (`v1`, `v2`, `latest`) lên ECR `851725230142` kèm `scanOnPush`; triển khai Stack `ecs-fargate-week2-tv2` bằng `infrastructure/template.yaml`; kiểm thử Multi-AZ, `/health`, CloudWatch Logs; xóa Stack giữ ngân sách (`DELETE_COMPLETE`) và đối chiếu 2 tài khoản (`08a`–`14`). | **Hoàn tất** (`DELETE_COMPLETE`) |
 
 ### 1.2. Lý do chuyển sang mô hình chạy độc lập trên từng tài khoản Lab
 Từ kết quả Review Tuần 1 của giảng viên và ràng buộc kỹ thuật của AWS Academy Learner Lab, nhóm thống nhất mỗi thành viên triển khai độc lập trên tài khoản Lab của mình vì 4 lý do sau:
@@ -67,27 +67,32 @@ Từ kết quả Review Tuần 1 của giảng viên và ràng buộc kỹ thu�
 
 ## 3. Kết quả triển khai độc lập của TV2 (`8517-2523-0142`)
 
-> **Trạng thái:** `Pending` — Khung dưới đây dành cho Thành viên 2 (Trần Ngọc Phương Thùy) điền thông số thực tế sau khi build/push ECR (`v1`, `v2` + scan) và kiểm thử E2E trên tài khoản Lab `8517-2523-0142`.
+> **Trạng thái:** **Hoàn tất** — Thành viên 2 (Trần Ngọc Phương Thùy) đã kiểm thử Docker local (`non-root appuser`), push `v1`/`v2`/`latest` lên ECR `851725230142`, triển khai Stack `ecs-fargate-week2-tv2` qua `infrastructure/template.yaml`, kiểm chứng Multi-AZ + `/health` + CloudWatch Logs và xóa Stack cuối buổi (`DELETE_COMPLETE`).
 
-### 3.1. Bảng thông số triển khai trên tài khoản `8517-2523-0142` (`Pending`)
+### 3.1. Bảng thông số triển khai đã xác minh trên tài khoản `8517-2523-0142`
 
 | Hạng mục | Giá trị thực tế trên tài khoản `8517-2523-0142` | Trạng thái |
 | --- | --- | --- |
-| **`ImageUri` (`v1`, `v2`) & ECR Scan** | `851725230142.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp:___` *(scan findings: `___`)* | `Pending` |
-| **Hạ tầng nền TV2 (`VpcId`, `Subnets`, `SGs`)** | `VpcId=___`, `Subnet1=___`, `Subnet2=___`, `AlbSg=___`, `TaskSg=___` | `Pending` |
-| **`StackName` & Trạng thái CloudFormation** | `StackName=___` (`CREATE_COMPLETE` → `DELETE_COMPLETE` sau cleanup) | `Pending` |
-| **`EcsClusterName` & `EcsServiceName`** | `Cluster=___`, `Service=___` (`Desired=2`, `LabRoleArn=arn:aws:iam::851725230142:role/LabRole`) | `Pending` |
-| **`AlbDnsName` & Kết quả `/health`** | `http://___` *(HTTP `200`, đổi Hostname/AZ khi F5)* | `Pending` |
-| **`LogGroupName` & Failover / Cleanup** | `/ecs/ecs-project-app` *(Logs: `___` \| Failover: `___` \| Cleanup: `___`)* | `Pending` |
+| **`ImageUri` (`v1`, `v2`, `latest`) & ECR Scan** | `851725230142.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp:v1` *(kèm tag `v2`, `latest`; `49.38 MB`; `--provenance=false`; scan findings: `0 Critical, 17 High, 12 Medium, 3 Low`)* | **Đạt** |
+| **Hạ tầng nền TV2 (`VpcId`, `Subnets`, `SGs`)** | `VpcId=vpc-0b7b393aa9486d722` (`ecs-tv2-vpc`, `10.0.0.0/16`), `Subnet1=subnet-039198246fa1b722b` (`10.0.1.0/24`, `us-east-1a`), `Subnet2=subnet-0de562bb9a2a46763` (`10.0.2.0/24`, `us-east-1b`), `IGW=igw-00318f840d58b5c47`, `RT=rtb-06f4c8c26d2012197`, `AlbSg=sg-030a403ab9cc79dea`, `TaskSg=sg-0e6ef63712f83bcc7` | **Đạt** |
+| **`StackName` & Trạng thái CloudFormation** | `ecs-fargate-week2-tv2` (`CREATE_COMPLETE` → `DELETE_COMPLETE` lúc `2026-12-17 02:58:11 UTC`) | **Đạt** |
+| **`EcsClusterName` & `EcsServiceName`** | `Cluster=ecs-tv2-cluster`, `Service=ecs-fargate-week2-tv2-service` (`Desired=2`, `2/2 Running`, `LabRoleArn=arn:aws:iam::851725230142:role/LabRole`) | **Đạt** |
+| **`AlbDnsName` & Kết quả `/health`** | `http://ecs-fargate-week2-tv2-alb-298719313.us-east-1.elb.amazonaws.com` *(HTTP `200`, Target Group `2/2 Healthy`, đổi luân phiên `us-east-1b` `10.0.2.199` `0.114 ms` ↔ `us-east-1a` `10.0.1.233` `0.113 ms`)* | **Đạt** |
+| **`LogGroupName` & Cleanup** | `/ecs/ecs-project-app` *(Logs: task `c0fb7418c3ae4eb582d0b55e76658833` ghi nhận `ELB-HealthChecker/2.0` `200` \| Cleanup: `0` running tasks, `0` services, `0` ALB, `0` EC2 running)* | **Đạt** |
 
-### 3.2. Danh sách bằng chứng của TV2 (`Pending`)
+### 3.2. Danh sách bằng chứng thực tế của TV2 (`evidence/week2/`)
 
-| # | Tệp ảnh dự kiến (`evidence/week2/`) | Nội dung xác minh | Trạng thái |
+| # | Tệp ảnh thực tế | Nội dung chứng minh trên ảnh (`8517-2523-0142`, `us-east-1`) | Trạng thái |
 | --- | --- | --- | --- |
-| 1 | `[Pending - điền tên ảnh ECR v1/v2 & scan]` | Build & push `v1`, `v2` lên ECR `851725230142` và kết quả `scanOnPush` | `Pending` |
-| 2 | `[Pending - điền tên ảnh CFN Stack TV2]` | Triển khai `infrastructure/template.yaml` trên tài khoản `8517-2523-0142` (`CREATE_COMPLETE`) | `Pending` |
-| 3 | `[Pending - điền tên ảnh E2E /health & F5]` | Truy cập ALB DNS kiểm tra `/`, `/health`, logs `/ecs/ecs-project-app` | `Pending` |
-| 4 | `[Pending - điền tên ảnh cleanup TV2]` | Dọn dẹp Stack / scale service về `0` cuối buổi trên Lab `8517-2523-0142` | `Pending` |
+| 8a | `evidence/week2/08a-ecr-images-list-tv2.png` | Danh sách image trên ECR `851725230142` đủ tag `v2` và `latest, v1` (`Type: Image`, `49.38 MB`) | **Đạt** |
+| 8b | `evidence/week2/08b-ecr-scan-v1.png` | Kết quả `scanOnPush` hoàn tất (`0 Critical, 17 High, 12 Medium, 3 Low`) | **Đạt** |
+| 9 | `evidence/week2/09-cfn-stack-create-complete.png` | Stack CloudFormation `ecs-fargate-week2-tv2` trạng thái `CREATE_COMPLETE` | **Đạt** |
+| 10 | `evidence/week2/10-ecs-service-tasks-multiaz.png` | ECS Service `ecs-fargate-week2-tv2-service` chạy `2/2 Running` (`209b80fd...` & `c0fb7418...`) | **Đạt** |
+| 11 | `evidence/week2/11-alb-targetgroup-healthy.png` | Target Group `ecs-fargate-week2-tv2-tg` cổng `5000` đạt `2/2 Healthy` tại `us-east-1a` & `us-east-1b` | **Đạt** |
+| 12a | `evidence/week2/12a-browser-f5-az1.png` | Truy cập trình duyệt ALB DNS nhận phản hồi từ `us-east-1b` (`10.0.2.199`, `0.114 ms`, `v1.0.0`) | **Đạt** |
+| 12b | `evidence/week2/12b-browser-f5-az2.png` | Nhấn F5 thấy chuyển sang `us-east-1a` (`10.0.1.233`, `0.113 ms`, `v1.0.0`) | **Đạt** |
+| 13 | `evidence/week2/13-cloudwatch-logs.png` | CloudWatch Logs `/ecs/ecs-project-app` (`Log Management`) ghi nhận `GET /health 200` | **Đạt** |
+| 14 | `evidence/week2/14-week2-cleanup-budget-tv2.png` | Stack `ecs-fargate-week2-tv2` xóa `DELETE_COMPLETE`, cluster `0` task/service, `0` ALB, `0` EC2 | **Đạt** |
 
 ---
 
@@ -99,20 +104,20 @@ Từ kết quả Review Tuần 1 của giảng viên và ràng buộc kỹ thu�
 | --- | --- | --- |
 | **Region & IAM Role** | `us-east-1` \| `arn:aws:iam::043586991426:role/LabRole` | `us-east-1` \| `arn:aws:iam::851725230142:role/LabRole` |
 | **Tags quản trị** | `Project=ECS-Fargate-Advanced`, `Owner=Vo Thi Hong Gam` | `Project=ECS-Fargate-Advanced`, `Owner=TranNgocPhuongThuy` |
-| **VPC & Subnets** | `vpc-0660fe5fd4e6a5ff1` (`10.0.0.0/16`), `subnet-028a9ee1e4d9d6fee` (`1a`), `subnet-0bbabd973a1fb6aed` (`1b`) — *Tuần 1* | `[Pending - ID VPC/Subnets Lab TV2]` |
-| **IGW & Route Table** | `igw-00d54b49ededbf38e`, `rtb-06164a7978b9f0525` (`0.0.0.0/0 -> IGW`, không NAT) — *Tuần 1* | `[Pending - IGW/RT Lab TV2]` |
-| **Security Groups** | `sg-068cb50bc215af22f` (`ecs-alb-sg`: `80`), `sg-0e56723b10d3f7971` (`ecs-task-sg`: `80` + rule `5000` từ stack) | `[Pending - SG IDs Lab TV2]` |
+| **VPC & Subnets** | `vpc-0660fe5fd4e6a5ff1` (`10.0.0.0/16`), `subnet-028a9ee1e4d9d6fee` (`1a`), `subnet-0bbabd973a1fb6aed` (`1b`) — *Tuần 1* | `vpc-0b7b393aa9486d722` (`ecs-tv2-vpc`, `10.0.0.0/16`), `subnet-039198246fa1b722b` (`1a`, `10.0.1.0/24`), `subnet-0de562bb9a2a46763` (`1b`, `10.0.2.0/24`) |
+| **IGW & Route Table** | `igw-00d54b49ededbf38e`, `rtb-06164a7978b9f0525` (`0.0.0.0/0 -> IGW`, không NAT) — *Tuần 1* | `igw-00318f840d58b5c47` (`ecs-tv2-igw`), `rtb-06f4c8c26d2012197` (`ecs-tv2-public-rt`, `0.0.0.0/0 -> IGW`, không NAT) |
+| **Security Groups** | `sg-068cb50bc215af22f` (`ecs-alb-sg`: `80`), `sg-0e56723b10d3f7971` (`ecs-task-sg`: `80` + rule `5000` từ stack) | `sg-030a403ab9cc79dea` (`ecs-tv2-alb-sg`: `80`), `sg-0e6ef63712f83bcc7` (`ecs-tv2-task-sg`: nhận `5000` từ `ecs-tv2-alb-sg` qua stack) |
 | **S3 Artifact Bucket** | *Không dùng ở Tuần 2* | `ecs-fargate-adv-artifacts-851725230142` *(Tuần 1)* |
-| **Amazon ECR Repo** | `043586991426.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp` (`v1`, `latest`) | `851725230142.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp` (`Pending v1/v2`) |
-| **ECS Cluster** | `ecs-project-cluster` *(Active, `0` service/task sau cleanup)* | `[Pending - Cluster Lab TV2]` |
-| **CloudFormation Stack** | `ecs-fargate-week2` *(Đã test `CREATE_COMPLETE` & xóa `DELETE_COMPLETE`)* | `[Pending - Stack E2E Lab TV2]` |
-| **ALB / Service / LogGroup** | `ecs-fargate-week2-alb-1657880941.us-east-1.elb.amazonaws.com`, `ecs-fargate-week2-service`, `/ecs/ecs-project-app` *(Đã dọn theo stack)* | `[Pending - ALB/Service/LogGroup Lab TV2]` |
+| **Amazon ECR Repo** | `043586991426.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp` (`v1`, `latest`) | `851725230142.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp` (`v1`, `v2`, `latest`, `49.38 MB`, `scanOnPush=true`) |
+| **ECS Cluster** | `ecs-project-cluster` *(Active, `0` service/task sau cleanup)* | `ecs-tv2-cluster` *(Active, `0` service/task sau cleanup)* |
+| **CloudFormation Stack** | `ecs-fargate-week2` *(Đã test `CREATE_COMPLETE` & xóa `DELETE_COMPLETE`)* | `ecs-fargate-week2-tv2` *(Đã test `CREATE_COMPLETE` & xóa `DELETE_COMPLETE`)* |
+| **ALB / Service / LogGroup** | `ecs-fargate-week2-alb-1657880941.us-east-1.elb.amazonaws.com`, `ecs-fargate-week2-service`, `/ecs/ecs-project-app` *(Đã dọn theo stack)* | `ecs-fargate-week2-tv2-alb-298719313.us-east-1.elb.amazonaws.com`, `ecs-fargate-week2-tv2-service`, `/ecs/ecs-project-app` *(Đã dọn theo stack)* |
 
 ### 4.2. Xác nhận Review chéo (Cross-Review)
 
 | Hạng mục đối chiếu | Người thực hiện | Người kiểm tra chéo | Trạng thái & Ghi chú |
 | --- | --- | --- | --- |
-| Mã nguồn Flask ([app/app.py](../app/app.py)), [app/Dockerfile](../app/Dockerfile) (non-root `appuser`, port `5000`, Metadata v4) | TV1 & TV2 | TV1 & TV2 | TV1 đã build & chạy kiểm chứng thực tế trên ECS Fargate; chờ TV2 xác nhận bản `v1`/`v2` |
-| CloudFormation IaC ([infrastructure/template.yaml](../infrastructure/template.yaml)) không tạo IAM Role/NAT, đủ tags & `Outputs` | TV1 (`0435-8699-1426`) | TV2 (`8517-2523-0142`) | TV1 đã nghiệm thu `CREATE_COMPLETE` → `DELETE_COMPLETE`; chờ TV2 đối chiếu trên Lab `8517-2523-0142` |
-| Bằng chứng Tuần 2 của TV1 (`evidence/week2/01..07`) & Worklog Tuần 2 (`9.0h`) | TV1 (`24110205`) | TV2 (`24110346`) | Đủ 10 tệp ảnh chụp trên máy; chờ TV2 rà soát trước khi commit lên `main` |
-| Bằng chứng Tuần 2 của TV2 (ECR `v1`/`v2` scan, E2E & cleanup trên `8517-2523-0142`) | TV2 (`24110346`) | TV1 (`24110205`) | `Pending` *(cập nhật sau khi TV2 hoàn tất)* |
+| Mã nguồn Flask ([app/app.py](../app/app.py)), [app/Dockerfile](../app/Dockerfile) (non-root `appuser`, port `5000`, Metadata v4) | TV1 & TV2 | TV1 & TV2 | TV1 và TV2 đều đã build & kiểm thử thực tế thành công trên 2 tài khoản (`v1`, `v2`, `non-root appuser`) |
+| CloudFormation IaC ([infrastructure/template.yaml](../infrastructure/template.yaml)) không tạo IAM Role/NAT, đủ tags & `Outputs` | TV1 (`0435-8699-1426`) | TV2 (`8517-2523-0142`) | TV2 đã đọc kiểm chứng và tái sử dụng chính `template.yaml` để deploy thành công trên `8517-2523-0142` (`CREATE_COMPLETE` → `DELETE_COMPLETE`) |
+| Bằng chứng Tuần 2 của TV1 (`evidence/week2/01..07`) & Worklog Tuần 2 (`9.0h`) | TV1 (`24110205`) | TV2 (`24110346`) | TV2 đã đối chiếu đủ 10 ảnh (`01`–`07`) & thông số tài khoản `0435-8699-1426` |
+| Bằng chứng Tuần 2 của TV2 (`evidence/week2/08a..14`) & Worklog Tuần 2 (`8.0h`) | TV2 (`24110346`) | TV1 (`24110205`) | Đủ 9 tệp ảnh trên nhánh `thuy/container-cicd`; chờ TV1 rà soát bảng đối chiếu trước khi merge PR vào `main` |
