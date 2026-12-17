@@ -60,14 +60,14 @@
 | 10/12/2026 | Tổ chức thư mục bằng chứng `evidence/week1/`, cập nhật Worklog và review chéo thông số với TV1 | 1.0 | Git (nhánh `thuy/container-cicd`) | `docs/Worklog_Template.md`| |
 | **Total** | | **8.0** | | | |
 
-### Week 2 (from ____/____ to ____/____) — Đóng gói App & Đẩy Image lên ECR
+### Week 2 (17/12/2026) — Đóng gói App, Push ECR `v1`/`v2` & Deploy CloudFormation trên Lab TV2
 | Date | Task performed | Hours | AWS services / resources | Evidence (link / file) | Problems & how solved |
 | --- | --- | --- | --- | --- | --- |
-| ____/____ | Viết Flask app (`/` và `/health` trả hostname), `.dockerignore` và `Dockerfile` multi-stage non-root | 3.5 | Docker | `app/app.py`, `app/Dockerfile` | |
-| ____/____ | Build image trên CloudShell/EC2, kiểm tra local `/health`, push ECR tag `v1`, `v2` & xem image scan | 3.5 | CloudShell, ECR | `evidence/week2/ecr-push-scan.png` | |
-| ____/____ | Triển khai thử end-to-end trên Lab cá nhân (`ECR -> ECS -> ALB`) & kiểm tra qua ALB DNS | 3.0 | ECR, ECS, ALB | `evidence/week2/e2e-tv2.png` | |
-| ____/____ | Review chéo Task Definition của TV1 & cập nhật bằng chứng, worklog | 1.5 | Git | Commit `...` | |
-| **Total** | | **≥ 8.0** | | | |
+| 17/12/2026 | Đọc hiểu `app/app.py` (Metadata v4, `/health`), `app/Dockerfile` (multi-stage, `appuser`), kiểm thử Docker local & tạo hạ tầng nền TV2 trên CloudShell (`ecs-tv2-vpc`, 2 subnets, IGW, RT, 2 SGs, `ecs-tv2-cluster`) | 2.0 | Docker Desktop, VPC, Subnets, SGs, ECS Cluster (`ecs-tv2-cluster`) | `app/app.py`, `app/Dockerfile`, `docs/Week2_Deployment_and_CrossReview.md` | Cần tách độc lập 2 tài khoản (do Learner Lab chặn kéo ECR chéo tài khoản và theo góp ý GV) -> tạo riêng bộ hạ tầng nền TV2 trên `8517-2523-0142`; gặp pager `less` (`HELP`/`(END)`) trên CloudShell -> tắt bằng `export AWS_PAGER=""`. |
+| 17/12/2026 | Cài AWS CLI v2 trên Windows, build & push Flask image (`v1`, `v2`, `latest`) lên ECR `851725230142` và kiểm tra kết quả `scanOnPush` | 2.5 | AWS CLI, Docker Desktop, Amazon ECR (`851725230142.dkr.ecr.us-east-1.amazonaws.com/ecs-fargate-webapp`) | `evidence/week2/08a-ecr-images-list-tv2.png`, `evidence/week2/08b-ecr-scan-v1.png` | Notepad lưu nhầm thành `credentials.txt` -> đổi tên thành `credentials`; Docker Desktop v29 mặc định push `Image Index` khiến ECR không tự quét `scanOnPush` -> build lại với `--provenance=false` để ra `Type: Image` (`49.38 MB`) và xem được đầy đủ scan findings (`0 Critical, 17 High, 12 Medium, 3 Low`). |
+| 17/12/2026 | Deploy Stack CloudFormation `infrastructure/template.yaml` (`ecs-fargate-week2-tv2`), kiểm thử Multi-AZ (`us-east-1a` ↔ `us-east-1b`), `/health`, CloudWatch Logs và xóa Stack cuối buổi (`DELETE_COMPLETE`) | 2.5 | CloudFormation (`ecs-fargate-week2-tv2`), ALB, Target Group `:5000`, ECS Fargate (`2/2`), CloudWatch Logs (`/ecs/ecs-project-app`) | `evidence/week2/09-cfn-stack-create-complete.png`, `10-ecs-service-tasks-multiaz.png`, `11-alb-targetgroup-healthy.png`, `12a-browser-f5-az1.png`, `12b-browser-f5-az2.png`, `13-cloudwatch-logs.png`, `14-week2-cleanup-budget-tv2.png` | Giao diện CloudWatch mới đổi `Log groups` thành `Log Management` -> tìm đúng log stream `c0fb7418c3ae4eb582d0b55e76658833`; xóa Stack cuối buổi (`DELETE_COMPLETE`) về `0` task & `0` ALB để bảo toàn ngân sách Lab. |
+| 17/12/2026 | Đối chiếu Resource ID giữa 2 tài khoản (`0435-8699-1426` ↔ `8517-2523-0142`), review chéo `template.yaml` / bằng chứng TV1 và cập nhật Worklog Tuần 2 | 1.0 | Git (nhánh `thuy/container-cicd`) | `docs/Week2_Deployment_and_CrossReview.md`, `docs/Worklog_Template.md` | Tổng hợp đầy đủ ID từng tài khoản và toàn bộ 9 tệp ảnh trong `evidence/week2/`. |
+| **Total** | | **8.0** | | | |
 
 ### Week 3 (from ____/____ to ____/____) — CI/CD, Custom Metric & Locust Script
 | Date | Task performed | Hours | AWS services / resources | Evidence (link / file) | Problems & how solved |
