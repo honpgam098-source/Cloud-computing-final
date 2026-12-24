@@ -1,9 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  AWS Academy Learner Lab - Week 2 Application Layer Stack.
-  Reuses existing Week 1 Multi-AZ VPC, Public Subnets, Security Groups, ECS Cluster,
-  and pre-created LabRole to deploy the containerized Flask app behind an ALB on Fargate.
-  (No IAM Roles/Users and no NAT Gateway are created.)
+  AWS Academy Learner Lab - Week 3 Application & Observability Stack.
+  Reuses Week 1 Multi-AZ VPC, Public Subnets, Security Groups, ECS Cluster, and LabRole
+  to deploy the Flask app behind an ALB on Fargate, with SNS Email Alerts, 6 CloudWatch Alarms,
+  and a CloudWatch Monitoring Dashboard. (No IAM Roles/Users and no NAT Gateway are created.)
 
 Metadata:
   AWS::CloudFormation::Interface:
@@ -23,9 +23,16 @@ Metadata:
           - LabRoleArn
           - ImageUri
           - ContainerPort
+          - TaskCpu
+          - TaskMemory
           - DesiredCount
       - Label:
-          default: "3. Mandatory Governance Tags"
+          default: "3. Monitoring & Alerting (Week 3)"
+        Parameters:
+          - AlertEmail
+          - MaxImageSizeMB
+      - Label:
+          default: "4. Mandatory Governance Tags"
         Parameters:
           - ProjectTag
           - OwnerTag
@@ -87,12 +94,35 @@ Parameters:
     MaxValue: 65535
     Description: Listening port exposed by the Flask container (default 5000)
 
+  TaskCpu:
+    Type: String
+    Default: "256"
+    AllowedValues: ["256", "512", "1024"]
+    Description: Fargate Task CPU units (256 = 0.25 vCPU, 512 = 0.5 vCPU, 1024 = 1 vCPU)
+
+  TaskMemory:
+    Type: String
+    Default: "512"
+    AllowedValues: ["512", "1024", "2048"]
+    Description: Fargate Task Memory in MiB (must match Fargate CPU/Memory rules)
+
   DesiredCount:
     Type: Number
     Default: 2
     MinValue: 0
     MaxValue: 4
     Description: Desired ECS Fargate task count across 2 AZs (2 for Multi-AZ, 0 to pause after lab)
+
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Email address to receive SNS CloudWatch Alarm alerts (leave blank to skip email subscription)
+
+  MaxImageSizeMB:
+    Type: Number
+    Default: 250
+    MinValue: 10
+    Description: Threshold in MB for Custom/ECS-CI-CD ImageSizeMB CloudWatch Alarm (default 250)
 
   ProjectTag:
     Type: String
@@ -105,6 +135,9 @@ Parameters:
     Default: "Vo Thi Hong Gam"
     MinLength: 1
     Description: Mandatory Owner tag identifying the deploying member
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Resources:
   # ============================================================================
@@ -205,8 +238,8 @@ Resources:
       NetworkMode: awsvpc
       RequiresCompatibilities:
         - FARGATE
-      Cpu: "256"
-      Memory: "512"
+      Cpu: !Ref TaskCpu
+      Memory: !Ref TaskMemory
       ExecutionRoleArn: !Ref LabRoleArn
       TaskRoleArn: !Ref LabRoleArn
       ContainerDefinitions:
@@ -276,6 +309,260 @@ Resources:
         - Key: Owner
           Value: !Ref OwnerTag
 
+  # ============================================================================
+  # 5. Monitoring & Alerting (SNS Topic + 6 CloudWatch Alarms + Dashboard)
+  # ============================================================================
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-alerts"
+      DisplayName: !Sub "${AWS::StackName} Alerts"
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-alerts"
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  HealthyHostCountAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-low-healthy-hosts"
+      AlarmDescription: Triggers when healthy targets behind ALB drop below 2 tasks
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions:
+        - Name: TargetGroup
+          Value: !GetAtt ALBTargetGroup.TargetGroupFullName
+        - Name: LoadBalancer
+          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 2
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ALBTarget5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-alb-target-5xx"
+      AlarmDescription: Triggers when backend ECS tasks return HTTP 5xx errors (>= 5 in 1 min)
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - Name: TargetGroup
+          Value: !GetAtt ALBTargetGroup.TargetGroupFullName
+        - Name: LoadBalancer
+          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ALBElb5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-alb-elb-5xx"
+      AlarmDescription: Triggers when the ALB itself generates HTTP 5xx errors (>= 5 in 1 min)
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_ELB_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ECSHighCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-ecs-high-cpu"
+      AlarmDescription: Triggers when ECS Service CPU utilization >= 75% for 2 minutes
+      Namespace: AWS/ECS
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref ClusterName
+        - Name: ServiceName
+          Value: !GetAtt ECSService.Name
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 75
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ECSHighMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-ecs-high-memory"
+      AlarmDescription: Triggers when ECS Service Memory utilization >= 80% for 2 minutes
+      Namespace: AWS/ECS
+      MetricName: MemoryUtilization
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref ClusterName
+        - Name: ServiceName
+          Value: !GetAtt ECSService.Name
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ECRImageSizeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-ecr-image-size"
+      AlarmDescription: Triggers when custom metric ImageSizeMB pushed by CI/CD >= MaxImageSizeMB
+      Namespace: Custom/ECS-CI-CD
+      MetricName: ImageSizeMB
+      Dimensions:
+        - Name: Project
+          Value: !Ref ProjectTag
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref MaxImageSizeMB
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ECSDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}-dashboard"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "ECS Service CPU & Memory Utilization (%)",
+                "region": "${AWS::Region}",
+                "stat": "Average",
+                "period": 60,
+                "metrics": [
+                  [ "AWS/ECS", "CPUUtilization", "ClusterName", "${ClusterName}", "ServiceName", "${ECSService.Name}" ],
+                  [ ".", "MemoryUtilization", ".", ".", ".", "." ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "ALB Healthy vs Unhealthy Hosts",
+                "region": "${AWS::Region}",
+                "stat": "Minimum",
+                "period": 60,
+                "metrics": [
+                  [ "AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", "${ALBTargetGroup.TargetGroupFullName}", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}" ],
+                  [ ".", "UnHealthyHostCount", ".", ".", ".", "." ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0, "y": 6, "width": 12, "height": 6,
+              "properties": {
+                "title": "ALB Request Count & 5XX Errors",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 60,
+                "metrics": [
+                  [ "AWS/ApplicationELB", "RequestCount", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}" ],
+                  [ ".", "HTTPCode_Target_5XX_Count", "TargetGroup", "${ALBTargetGroup.TargetGroupFullName}", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}" ],
+                  [ ".", "HTTPCode_ELB_5XX_Count", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}" ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12, "y": 6, "width": 12, "height": 6,
+              "properties": {
+                "title": "ALB Target Response Time (p95) & ECR Image Size (MB)",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "metrics": [
+                  [ "AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "${ApplicationLoadBalancer.LoadBalancerFullName}", { "stat": "p95" } ],
+                  [ "Custom/ECS-CI-CD", "ImageSizeMB", "Project", "${ProjectTag}", { "stat": "Maximum", "yAxis": "right" } ]
+                ]
+              }
+            }
+          ]
+        }
+
 Outputs:
   AlbDnsName:
     Description: DNS name of the Application Load Balancer
@@ -298,3 +585,12 @@ Outputs:
   TargetGroupArn:
     Description: ARN of the ALB Target Group
     Value: !Ref ALBTargetGroup
+  AlertTopicArn:
+    Description: SNS Topic ARN for CloudWatch Alarm notifications
+    Value: !Ref AlertTopic
+  DashboardName:
+    Description: CloudWatch Dashboard name
+    Value: !Ref ECSDashboard
+  DashboardUrl:
+    Description: Direct AWS Console URL for the CloudWatch Dashboard
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${AWS::StackName}-dashboard"
