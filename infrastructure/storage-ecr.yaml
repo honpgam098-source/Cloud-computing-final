@@ -1,0 +1,158 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  AWS Academy Learner Lab - Week 3 Storage & Container Registry Stack (Member 2).
+  Provisions an encrypted, private S3 Artifact Bucket and an Amazon ECR Repository
+  with scanOnPush enabled and standardized governance tags.
+  (CodeBuild/CodePipeline are intentionally omitted because Learner Lab blocks
+  codebuild:* and iam:CreateRole; CI/CD runs via GitHub Actions using buildspec.yml spec.)
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "1. Container Registry & Artifact Storage"
+        Parameters:
+          - RepositoryName
+          - ArtifactBucketName
+          - ImageTagMutability
+          - RetainUntaggedDays
+      - Label:
+          default: "2. Mandatory Governance Tags"
+        Parameters:
+          - ProjectTag
+          - OwnerTag
+
+Parameters:
+  RepositoryName:
+    Type: String
+    Default: "ecs-fargate-webapp"
+    MinLength: 2
+    MaxLength: 256
+    AllowedPattern: '^[a-z0-9]+(?:[._/-][a-z0-9]+)*$'
+    Description: Name of the Amazon ECR repository for the containerized Flask app
+
+  ArtifactBucketName:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$'
+    Description: >
+      Globally unique S3 bucket name for CI/CD artifacts and CloudFormation templates
+      (leave blank to default to ecs-fargate-adv-artifacts-<AccountId>)
+
+  ImageTagMutability:
+    Type: String
+    Default: "MUTABLE"
+    AllowedValues: ["MUTABLE", "IMMUTABLE"]
+    Description: ECR image tag mutability (MUTABLE allows updating the latest tag)
+
+  RetainUntaggedDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    MaxValue: 90
+    Description: Days before ECR lifecycle policy expires untagged images
+
+  ProjectTag:
+    Type: String
+    Default: "ECS-Fargate-Advanced"
+    MinLength: 1
+    Description: Mandatory Project tag applied to all taggable resources
+
+  OwnerTag:
+    Type: String
+    Default: "TranNgocPhuongThuy"
+    MinLength: 1
+    Description: Mandatory Owner tag identifying the resource owner
+
+Conditions:
+  HasCustomBucketName: !Not [!Equals [!Ref ArtifactBucketName, ""]]
+
+Resources:
+  # ============================================================================
+  # 1. Private Encrypted S3 Bucket for Templates & Pipeline Artifacts
+  # ============================================================================
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !If
+        - HasCustomBucketName
+        - !Ref ArtifactBucketName
+        - !Sub "ecs-fargate-adv-artifacts-${AWS::AccountId}"
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Name
+          Value: !If
+            - HasCustomBucketName
+            - !Ref ArtifactBucketName
+            - !Sub "ecs-fargate-adv-artifacts-${AWS::AccountId}"
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  # ============================================================================
+  # 2. Amazon ECR Repository with Scan-on-Push & Lifecycle Cleanup
+  # ============================================================================
+  WebAppRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Ref RepositoryName
+      EmptyOnDelete: true
+      ImageTagMutability: !Ref ImageTagMutability
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: !Sub |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Expire untagged images older than ${RetainUntaggedDays} days",
+                "selection": {
+                  "tagStatus": "untagged",
+                  "countType": "sinceImagePushed",
+                  "countUnit": "days",
+                  "countNumber": ${RetainUntaggedDays}
+                },
+                "action": {
+                  "type": "expire"
+                }
+              }
+            ]
+          }
+      Tags:
+        - Key: Name
+          Value: !Ref RepositoryName
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+Outputs:
+  S3BucketName:
+    Description: Name of the S3 artifact bucket
+    Value: !Ref ArtifactBucket
+  S3BucketArn:
+    Description: ARN of the S3 artifact bucket
+    Value: !GetAtt ArtifactBucket.Arn
+  EcrRepositoryName:
+    Description: Name of the Amazon ECR repository
+    Value: !Ref WebAppRepository
+  EcrRepositoryUri:
+    Description: URI of the Amazon ECR repository (pass with :<tag> to template.yaml ImageUri)
+    Value: !GetAtt WebAppRepository.RepositoryUri
+  SampleImageUri:
+    Description: Sample ImageUri parameter value for infrastructure/template.yaml
+    Value: !Sub "${WebAppRepository.RepositoryUri}:v1"

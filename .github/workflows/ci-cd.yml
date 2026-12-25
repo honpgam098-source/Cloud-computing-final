@@ -1,0 +1,180 @@
+name: CI/CD Deploy ECS Fargate
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag_prefix:
+        description: "Optional custom version prefix (defaults to commit SHA)"
+        required: false
+        default: ""
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+
+env:
+  AWS_DEFAULT_REGION: "us-east-1"
+  PROJECT_TAG: "ECS-Fargate-Advanced"
+  MAX_IMAGE_SIZE_MB: "250"
+
+jobs:
+  build-scan-deploy:
+    name: Build, Scan, Push Metric & Deploy to ECS Fargate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required GitHub Secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for var in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_ACCOUNT_ID ECR_REPO_NAME ECS_CLUSTER_NAME ECS_SERVICE_NAME ALB_DNS_NAME; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required GitHub Secret: ${var}"
+              exit 1
+            fi
+          done
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          ECR_REPO_NAME: ${{ secrets.ECR_REPO_NAME }}
+          ECS_CLUSTER_NAME: ${{ secrets.ECS_CLUSTER_NAME }}
+          ECS_SERVICE_NAME: ${{ secrets.ECS_SERVICE_NAME }}
+          ALB_DNS_NAME: ${{ secrets.ALB_DNS_NAME }}
+
+      - name: Configure AWS credentials (Learner Lab session)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_DEFAULT_REGION }}
+
+      - name: Verify AWS identity and target ECR repository
+        run: |
+          set -euo pipefail
+          aws sts get-caller-identity --output table
+          aws ecr describe-repositories \
+            --repository-names "${{ secrets.ECR_REPO_NAME }}" \
+            --region "${AWS_DEFAULT_REGION}" \
+            --query "repositories[0].{Name:repositoryName,URI:repositoryUri,ScanOnPush:imageScanningConfiguration.scanOnPush}" \
+            --output table
+
+      - name: Login to Amazon ECR
+        run: |
+          set -euo pipefail
+          aws ecr get-login-password --region "${AWS_DEFAULT_REGION}" | \
+            docker login --username AWS --password-stdin "${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com"
+
+      - name: Build Docker image (multi-stage, non-root, single manifest)
+        id: build
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TIMESTAMP="$(date +%Y%m%d%H%M%S)"
+          PREFIX="${{ inputs.image_tag_prefix }}"
+          if [ -n "${PREFIX}" ]; then
+            IMAGE_TAG="${PREFIX}-${SHORT_SHA}-${TIMESTAMP}"
+          else
+            IMAGE_TAG="${SHORT_SHA}-${TIMESTAMP}"
+          fi
+          ECR_REPO_URI="${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com/${{ secrets.ECR_REPO_NAME }}"
+
+          docker build --provenance=false \
+            --build-arg APP_VERSION="${IMAGE_TAG}" \
+            -t "${ECR_REPO_URI}:${IMAGE_TAG}" \
+            -t "${ECR_REPO_URI}:latest" \
+            ./app
+
+          echo "IMAGE_TAG=${IMAGE_TAG}" >> "$GITHUB_ENV"
+          echo "ECR_REPO_URI=${ECR_REPO_URI}" >> "$GITHUB_ENV"
+
+      - name: Smoke-test container locally (non-root user & /health)
+        run: |
+          set -euo pipefail
+          docker run -d --name ci-smoke -p 5000:5000 "${ECR_REPO_URI}:${IMAGE_TAG}"
+          trap 'docker rm -f ci-smoke >/dev/null 2>&1 || true' EXIT
+          sleep 3
+          CONTAINER_USER=$(docker exec ci-smoke whoami)
+          echo "Running container user: ${CONTAINER_USER}"
+          test "${CONTAINER_USER}" = "appuser"
+          curl -fsS http://127.0.0.1:5000/health
+          echo ""
+
+      - name: Push image to Amazon ECR and inspect scan status
+        run: |
+          set -euo pipefail
+          docker push "${ECR_REPO_URI}:${IMAGE_TAG}"
+          docker push "${ECR_REPO_URI}:latest"
+          sleep 10
+          aws ecr describe-image-scan-findings \
+            --repository-name "${{ secrets.ECR_REPO_NAME }}" \
+            --image-id "imageTag=${IMAGE_TAG}" \
+            --region "${AWS_DEFAULT_REGION}" \
+            --query "imageScanFindings.findingSeverityCounts" \
+            --output table || echo "Scan findings still processing; check ECR Console."
+
+      - name: Check ImageSizeMB & publish CloudWatch custom metric
+        run: |
+          set -euo pipefail
+          IMAGE_SIZE_BYTES=$(docker image inspect "${ECR_REPO_URI}:${IMAGE_TAG}" --format='{{.Size}}')
+          IMAGE_SIZE_MB=$(python3 -c "print(round(${IMAGE_SIZE_BYTES} / (1024 * 1024), 2))")
+          echo "ImageSizeMB=${IMAGE_SIZE_MB} MB (${IMAGE_SIZE_BYTES} bytes) | Limit=${MAX_IMAGE_SIZE_MB} MB"
+
+          aws cloudwatch put-metric-data \
+            --region "${AWS_DEFAULT_REGION}" \
+            --namespace "Custom/ECS-CI-CD" \
+            --metric-name "ImageSizeMB" \
+            --value "${IMAGE_SIZE_MB}" \
+            --unit "Megabytes" \
+            --dimensions "Project=${PROJECT_TAG}"
+
+          python3 -c "
+          size_mb = float('${IMAGE_SIZE_MB}')
+          max_mb = float('${MAX_IMAGE_SIZE_MB}')
+          if size_mb >= max_mb:
+              raise SystemExit(f'ERROR: Image size {size_mb} MB reaches/exceeds alarm threshold {max_mb} MB')
+          print(f'OK: Image size {size_mb} MB is within limit (< {max_mb} MB)')
+          "
+          echo "IMAGE_SIZE_MB=${IMAGE_SIZE_MB}" >> "$GITHUB_ENV"
+
+      - name: Deploy updated image to Amazon ECS Fargate
+        run: |
+          set -euo pipefail
+          aws ecs update-service \
+            --region "${AWS_DEFAULT_REGION}" \
+            --cluster "${{ secrets.ECS_CLUSTER_NAME }}" \
+            --service "${{ secrets.ECS_SERVICE_NAME }}" \
+            --force-new-deployment > /dev/null
+
+          echo "Waiting for ECS service stability..."
+          aws ecs wait services-stable \
+            --region "${AWS_DEFAULT_REGION}" \
+            --cluster "${{ secrets.ECS_CLUSTER_NAME }}" \
+            --services "${{ secrets.ECS_SERVICE_NAME }}"
+
+      - name: Run automated /health verification via ALB
+        run: |
+          set -euo pipefail
+          echo "Testing http://${{ secrets.ALB_DNS_NAME }}/health"
+          curl -fsS --retry 6 --retry-delay 5 "http://${{ secrets.ALB_DNS_NAME }}/health"
+          echo ""
+          echo "Testing http://${{ secrets.ALB_DNS_NAME }}/?format=json"
+          curl -fsS "http://${{ secrets.ALB_DNS_NAME }}/?format=json"
+          echo ""
+
+      - name: Publish pipeline summary
+        if: always()
+        run: |
+          {
+            echo "### ECS Fargate CI/CD Pipeline Summary"
+            echo "- **Image URI:** \`${ECR_REPO_URI:-N/A}:${IMAGE_TAG:-N/A}\`"
+            echo "- **Image Size:** \`${IMAGE_SIZE_MB:-N/A} MB\` (threshold \`< ${MAX_IMAGE_SIZE_MB} MB\`)"
+            echo "- **ECS Cluster / Service:** \`${{ secrets.ECS_CLUSTER_NAME }}\` / \`${{ secrets.ECS_SERVICE_NAME }}\`"
+            echo "- **Health Endpoint:** \`http://${{ secrets.ALB_DNS_NAME }}/health\`"
+          } >> "$GITHUB_STEP_SUMMARY"
