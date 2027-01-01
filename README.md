@@ -40,7 +40,8 @@
     ├── AI_Usage_Declaration.md            # Appendix B: Khai báo sử dụng AI trung thực
     ├── Week1_Parameters_and_LabRole.md    # Tham số mạng dùng chung & kiểm chứng quyền LabRole
     ├── Week2_Deployment_and_CrossReview.md# Báo cáo triển khai & review chéo giữa 2 tài khoản Lab
-    └── Week4_Deployment_and_CostComparison.md # Kết quả Tuần 4 hợp nhất, kiểm thử tải & FinOps
+    ├── Week4_Deployment_and_CostComparison.md # Kết quả Tuần 4 hợp nhất, kiểm thử tải & FinOps
+    └── Weekly_Report_Week4.md             # Báo cáo tổng hợp Tuần 4 nộp hệ thống
 ```
 
 ## 3. Yêu cầu nâng cao & Giải pháp kiến trúc
