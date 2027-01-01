@@ -37,14 +37,14 @@
 | 24/12/2026 | Rà soát Security Groups (`ecs-alb-sg` `sg-068cb50bc215af22f` mở TCP 80 từ `0.0.0.0/0`; đối chiếu `ecs-task-sg` `sg-0e56723b10d3f7971`), `LabRole`, không NAT Gateway; xóa stack `ecs-fargate-week3` (`DELETE_COMPLETE`) bảo vệ ngân sách Lab & cập nhật Worklog Tuần 3 | 2.0 | EC2 Security Groups (`sg-068cb50bc215af22f`, `sg-0e56723b10d3f7971`), IAM (`LabRole`), AWS CloudFormation | `evidence/week3/05-sg-tags-compliance.png`, `evidence/week3/06-cleanup-week3.png`, `docs/Worklog_Template.md` | Đảm bảo nguyên tắc least-privilege trên `ecs-task-sg` (chỉ mở từ `ecs-alb-sg`, không mở từ Internet); chạy `delete-stack` xóa sạch stack Tuần 3 cuối buổi để ngắt chi phí ALB/Fargate/Alarms/SNS/Dashboard nhưng giữ lại hạ tầng nền rỗng Tuần 1 (VPC, Subnets, SG, Cluster). |
 | **Total** | | **8.0** | | | |
 
-### Week 4 (from ____/____ to ____/____) — Kiểm thử tổng thể, Chi phí, Dọn dẹp & Báo cáo
+### Week 4 (31/12/2026 – 01/01/2027) — Hợp nhất 1 Tài khoản, Dashboard Load Test, So sánh 512/1024, Failover & Cost Explorer
 | Date | Task performed | Hours | AWS services / resources | Evidence (link / file) | Problems & how solved |
-| --- | --- | --- | --- | --- | --- |
-| ____/____ | Chạy lại stack từ đầu trên tài khoản demo, test kích hoạt từng Alarm -> nhận email SNS, demo failover | 3.0 | CloudFormation, SNS, ECS, ALB | `evidence/week4/failover-sns.png` | |
-| ____/____ | Theo dõi CloudWatch Dashboard (CPU/Mem, ALB latency) trong lúc TV2 chạy Locust 10 phút | 2.5 | CloudWatch | `evidence/week4/cw-during-loadtest.png` | |
-| ____/____ | Thử cấu hình task nhỏ/khác để so sánh hiệu năng & chi phí; thu thập Cost Explorer theo service/tag | 2.5 | Cost Explorer, ECS Fargate | `evidence/week4/cost-explorer.png` | |
-| ____/____ | Dọn dẹp toàn bộ tài nguyên (scale 0, delete stack) & viết báo cáo phần Hạ tầng/Giám sát/Chi phí + quay demo | 4.0 | CloudFormation, ECS, ALB | `evidence/week4/cleanup-proof.png` | |
-| **Total** | | **≥ 8.0** | | | |
+| --- | --- | :---: | --- | --- | --- |
+| 31/12/2026 | Triển khai lại stack hợp nhất `ecs-fargate-week4` (`256 CPU / 512 MiB`, `Desired=2`, `ImageUri=:latest`) trên tài khoản `0435-8699-1426`; xác nhận SNS Email (`ecs-fargate-week4-alerts`); cập nhật 8 GitHub Secrets để TV2 chạy CI/CD (`week4-demo-d4e0387-20261231130843`, `ImageSizeMB = 47.14 MB`) | 2.0 | AWS CloudFormation (`ecs-fargate-week4`), ALB (`ecs-fargate-week4-alb-1209649307`), ECS Fargate, Amazon SNS, GitHub Secrets | `evidence/week4/01-unified-cfn-create-complete.png` | Hợp nhất hệ thống về 1 tài khoản `0435-8699-1426` theo chỉ đạo Review Tuần 3; dùng tag `:latest` để pipeline CI/CD `ecs update-service --force-new-deployment` kéo đúng bản mới. |
+| 31/12/2026 | Giám sát CloudWatch Dashboard (`ecs-fargate-week4-dashboard`) suốt 10 phút TV2 chạy Locust chính thức (`13:15–13:25 UTC`, `256/512`); nâng thử cấu hình `512 CPU / 1024 MiB` (`13:38–13:42 UTC`) đối chiếu hiệu năng và thu thập AWS Cost Explorer tháng `12/2026` | 2.5 | CloudWatch Dashboard (`ecs-fargate-week4-dashboard`), ECS Fargate (`256/512` vs `512/1024`), AWS Cost Explorer | `evidence/week4/05-cw-dashboard-during-loadtest.png`, `evidence/week4/06b-dashboard-512-1024.png`, `evidence/week4/07-cost-explorer-service-and-tag.png` | Cấu hình `256/512` đạt `~5.73K req/phút`, `CPU ~62.85%`, `p95 ~11.2 ms`, `0` lỗi `5XX`; khi nâng `512/1024`, CPU giảm còn `~31.48%` (một nửa). Chụp sớm Dashboard trước khi xóa stack vì ALB mới sẽ đổi ARN; Cost Explorer ghi nhận tổng `0.13 US$` trên 10 dịch vụ theo `Service` (Learner Lab chưa bật Cost Allocation Tags). |
+| 01/01/2027 | Kiểm thử Failover thực tế trên stack hợp nhất: chạy vòng lặp `curl` liên tục (`/?format=json`), dừng nóng task ECS (`Exit code 0`), kích hoạt Alarm `ecs-fargate-week4-low-healthy-hosts` (`OK -> ALARM`, `1.0 < 2.0`) và nhận email cảnh báo SNS thật | 1.5 | ECS Fargate (`ecs-project-cluster`), ALB (`ecs-fargate-week4-alb-1209649307`), CloudWatch Alarm (`ecs-fargate-week4-low-healthy-hosts`), Amazon SNS Email | `evidence/week4/03-failover-curl-and-sns-alarm.png` | Các request vẫn nhận `HTTP 200` luân phiên trên `us-east-1a` (`10.0.1.70`) và `us-east-1b` (`10.0.2.221`) trong khi dừng task; Alarm `low-healthy-hosts` chuyển `OK -> ALARM` (`04:24:00 UTC`) và gửi email SNS thật về `honpgam098@gmail.com` (`11:27 UTC+0700`). |
+| 01/01/2027 | Quay xong Video Demo hợp nhất trên Google Meet (`TV2 -> TV1`); dọn dẹp stack `ecs-fargate-week4` bằng CloudShell (`DELETE_COMPLETE` lúc `11:28:14 UTC+0700`) và hoàn thiện hồ sơ Tuần 4 (`Week4_Deployment_and_CostComparison.md`, `AI_Usage_Declaration.md`, Worklog) | 2.0 | AWS CloudFormation (`ecs-fargate-week4` `DELETE_COMPLETE`), AWS CloudShell, Git, Docs | `evidence/week4/08-final-cleanup-all-accounts.png`, `docs/Week4_Deployment_and_CostComparison.md`, `docs/AI_Usage_Declaration.md`, `docs/Worklog_Template.md` | Hoàn tất quay Video Demo **trước khi** chạy `delete-stack` theo chỉ đạo giảng viên; rà soát ghép phần CI/CD + Locust của TV2 và hoàn thiện Báo cáo cuối kỳ trước khi commit. |
+| **Total** | | **8.0** | | | |
 
 ---
 
@@ -92,8 +92,8 @@
 ## Team Contribution Summary (Tổng hợp đóng góp 4 tuần)
 
 | Student | Main responsibilities | Total hours (4 weeks) | Signature |
-| --- | --- | --- | --- |
-| Võ Thị Hồng Gấm (`24110205`) | Kiến trúc mạng VPC/Multi-AZ, Security Groups, ALB, ECS Fargate, CloudWatch Alarms/Dashboard, SNS, Phân tích chi phí & Cleanup | `>= 32h` (`__h`) | |
-| Trần Ngọc Phương Thùy (`24110346`) | Ứng dụng Flask, Dockerfile multi-stage non-root, ECR & Image Scan, CodeBuild CI/CD (`buildspec.yml` + custom metric), Locust Load Test | `>= 32h` (`__h`) | |
+| --- | --- | :---: | --- |
+| Võ Thị Hồng Gấm (`24110205`) | Kiến trúc mạng VPC/Multi-AZ, Security Groups, CloudFormation IaC, ALB, ECS Fargate, CloudWatch Alarms/Dashboard, SNS, Phân tích chi phí & Cleanup | `>= 32h` (`34.0h` = `9.0 + 9.0 + 8.0 + 8.0`) | |
+| Trần Ngọc Phương Thùy (`24110346`) | Ứng dụng Flask, Dockerfile multi-stage non-root, ECR & Image Scan, GitHub Actions CI/CD (thay CodeBuild bị chặn) + custom metric `ImageSizeMB`, Locust Load Test | `>= 32h` (`24.0h + Chờ Tuần 4`) | |
 
 > *We declare that this project is our own work, carried out in our AWS Learner Lab account, and that all AI assistance and external sources are acknowledged in Appendix B.*
