@@ -9,6 +9,7 @@
 | **Thành viên 2 (Container & Tự động hóa)** | Trần Ngọc Phương Thùy — `24110346` (Tài khoản phụ đối chiếu: `8517-2523-0142`) |
 | **Môi trường triển khai** | AWS Academy Learner Lab (`us-east-1`, tái sử dụng `LabRole`) |
 | **Tag quản trị bắt buộc** | `Project=ECS-Fargate-Advanced` và `Owner=<Ten_Thanh_Vien>` |
+| **Video Demo** | [Xem Video Demo hệ thống (Google Drive)](https://drive.google.com/drive/folders/1Qg8vFbpemirudZs-vWSBuGk6VdJGOIUD?hl=vi) |
 
 ## 2. Cấu trúc Repository
 
@@ -30,14 +31,16 @@
 │   └── buildspec.yml                      # Đặc tả build tham khảo (thay bằng GitHub Actions do Learner Lab chặn CodeBuild)
 ├── load-test/
 │   └── locustfile.py                      # Locust load test >= 100 concurrent users trong 10 phút
-├── diagrams/                              # Sơ đồ architecture-v1.* và cicd-flow-v1.* (.drawio / .png)
+├── diagrams/                              # Sơ đồ architecture-v1/final.* và cicd-flow-v1/final.* (.drawio / .png)
 ├── evidence/
 │   ├── week1/ ... week4/                  # Ảnh chụp bằng chứng theo tuần (rõ Account ID, Region, timestamp)
 └── docs/
     ├── Final_Report_Outline.md            # Khung báo cáo cuối kỳ 9 mục (15–30 trang)
     ├── Worklog_Template.md                # Appendix A: Nhật ký 4 tuần (>= 8h/tuần/người)
+    ├── AI_Usage_Declaration.md            # Appendix B: Khai báo sử dụng AI trung thực
     ├── Week1_Parameters_and_LabRole.md    # Tham số mạng dùng chung & kiểm chứng quyền LabRole
-    └── Week2_Deployment_and_CrossReview.md# Báo cáo triển khai & review chéo giữa 2 tài khoản Lab
+    ├── Week2_Deployment_and_CrossReview.md# Báo cáo triển khai & review chéo giữa 2 tài khoản Lab
+    └── Week4_Deployment_and_CostComparison.md # Kết quả Tuần 4 hợp nhất, kiểm thử tải & FinOps
 ```
 
 ## 3. Yêu cầu nâng cao & Giải pháp kiến trúc

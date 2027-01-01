@@ -18,14 +18,15 @@ Khắc phục tính rời rạc khi chạy độc lập trên hai tài khoản �
 | **Target Group** | `arn:aws:elasticloadbalancing:us-east-1:043586991426:targetgroup/ecs-fargate-week4-tg/95dd8b39bb685c0a` (`ip` mode, TCP `5000`, `2/2 Healthy`) |
 | **ECS Cluster & Service** | `ecs-project-cluster` / `ecs-fargate-week4-service` (`FARGATE`, `DesiredCount=2`, `AssignPublicIp=ENABLED`, `LabRole`) |
 | **Giám sát & Cảnh báo** | LogGroup `/ecs/ecs-project-app` (`7` ngày); SNS Topic `arn:aws:sns:us-east-1:043586991426:ecs-fargate-week4-alerts`; Dashboard `ecs-fargate-week4-dashboard` (`4` widgets, `6` Alarms) |
+| **Video Demo** | [Xem Video Demo hệ thống trên Google Drive](https://drive.google.com/drive/folders/1Qg8vFbpemirudZs-vWSBuGk6VdJGOIUD?hl=vi) |
 
 ---
 
 ## 2. Kết quả Kiểm thử CI/CD, Failover & Locust (`>= 100` Users, 10 phút)
 
 ### 2.1. CI/CD End-to-End vào tài khoản hợp nhất
-- Pipeline [ci-cd.yml](../.github/workflows/ci-cd.yml) chạy với 8 GitHub Secrets trỏ về tài khoản `0435-8699-1426`, build image phiên bản `week4-demo-d4e0387-20261231130843`, đẩy metric `ImageSizeMB = 47.14 MB` lên `Custom/ECS-CI-CD` (khớp mốc `47,14` trên Dashboard), cập nhật rolling deployment (`HealthyHostCount` tăng tạm lên `3` lúc `~13:09 UTC` trước khi thay thế hoàn tất) và pass kiểm tra `/health`.
-- *(Chờ TV2 bổ sung ảnh `evidence/week4/02-cicd-unified-deploy-success.png` và kết quả scan chi tiết từ GitHub Actions.)*
+- Pipeline [ci-cd.yml](../.github/workflows/ci-cd.yml) (`CI/CD Deploy ECS Fargate #2`, chạy `workflow_dispatch` từ commit `d4e0387` trong **`3m 50s`**) với 8 GitHub Secrets trỏ về tài khoản `0435-8699-1426`: build image phiên bản `week4-demo-d4e0387-20261231130843`, đẩy metric `ImageSizeMB = 47.14 MB` (`< 250 MB`) lên `Custom/ECS-CI-CD`, rolling update (`HealthyHostCount` tăng tạm lên `3` lúc `~13:09 UTC` trước khi thay thế hoàn tất) và pass kiểm tra `/health`.
+- Truy cập trực tiếp URL ALB sau CI/CD (`evidence/week4/02-cicd-unified-deploy-success.png`) ghi nhận container mới chạy tại `us-east-1a` (`10.0.1.118`, Task `59e2a449415e4d3a84eec2aeafb53e58`, `App Version: week4-demo-d4e0387-20261231130843`, `1.754 ms`).
 
 ### 2.2. Kiểm thử Failover & Kích hoạt Email SNS thực tế (`01/01/2027`)
 - **Kiểm thử Failover không gián đoạn (trên PowerShell `curl` & ECS Console trong buổi kiểm thử/quay Video Demo):** Khi dừng nóng task `2c7920fa32754b66a210400e82c35184` (`2027-01-01T03:08:35.161Z`, `Exit code: 0`), vòng lặp `curl` 2 giây/lần vào `http://ecs-fargate-week4-alb-1209649307.us-east-1.elb.amazonaws.com/?format=json` vẫn ghi nhận phản hồi `HTTP:200` (`1.359 ms` – `7.508 ms`) luân phiên giữa **`us-east-1a`** (`10.0.1.70`) và **`us-east-1b`** (`10.0.2.221`), đồng thời ECS Service tự tạo task mới khôi phục đủ `2/2`.
@@ -39,8 +40,10 @@ Khắc phục tính rời rạc khi chạy độc lập trên hai tài khoản �
   - `HealthyHostCount`: duy trì **`2/2`**, `UnHealthyHostCount = 0`.
   - `HTTPCode_Target_5XX_Count` & `HTTPCode_ELB_5XX_Count`: **`0`** lỗi.
   - `TargetResponseTime (p95)` phía ALB: dao động quanh **`11.2 ms`** trong lúc chịu tải (đỉnh khởi động `19.1 ms`).
-- **Thông số phía Client / Locust (`load-test/locustfile.py`):**
-  - `Total Requests` / `RPS` / `Failure %` / `p50` / `p95` / `p99`: **Chờ TV2 cập nhật từ báo cáo Locust & ảnh `evidence/week4/04-locust-100users-10m-report.png`.**
+- **Thông số phía Client / Locust (`load-test/locustfile.py`, `04a` & `04b` — `20:15:29 – 20:25:28 UTC+7`, `9m 58s`, `120` concurrent users):**
+  - `Total Requests`: **`56,184` requests** (`GET /`: `42,293`, `GET /health`: `13,891`) với thông lượng trung bình **`93.8 RPS`**.
+  - `Failures`: **`1 / 56,184`** (`~0.002%` lỗi — 1 response `HTTP 502` trên `/` lúc `8:19:02 PM`, tỷ lệ thành công `99.998%`).
+  - Độ trễ phía client (từ Việt Nam tới `us-east-1`): Avg `263.64 ms`, **`p50 = 260 ms`**, `p90 = 270 ms`, **`p95 = 300 ms`**, **`p99 = 470 ms`**, Max `1257.73 ms`. *(Độ trễ client bao gồm cả RTT đường truyền quốc tế, trong khi xử lý phía ALB chỉ ~`11.2 ms`.)*
 
 ---
 
@@ -55,7 +58,7 @@ Khắc phục tính rời rạc khi chạy độc lập trên hai tài khoản �
 | **`CPUUtilization` (AWS/ECS)** | **`~62.85%`** | **`~31.48%`** *(giảm ~50%)* | Tăng gấp đôi vCPU (`0.25` -> `0.5` vCPU/task) giúp dư tải CPU rõ rệt |
 | **`MemoryUtilization` (AWS/ECS)** | Ổn định ~`14%` | Giảm còn một nửa (~`7%`) | App Flask nhẹ nên RAM ở `512 MiB` đã rất dư |
 | **`TargetResponseTime (p95)` trên ALB** | Quanh `11.2 ms` | Quanh `7–13 ms` *(0 lỗi `5XX`)* | Thời gian xử lý server-side đều rất thấp ở cả hai cấu hình |
-| **Locust Client (`RPS`, `p50/p95/p99`)** | *Chờ TV2 điền (`04`)* | *Chờ TV2 điền (`06a`)* | Bổ sung số liệu Locust sau khi ghép phần TV2 |
+| **Locust Client (`120` users)** | `56,184` reqs (`9m58s`), `93.8 RPS`, `1` lỗi (`502`), `p50=260 ms`, `p95=300 ms`, `p99=470 ms` | `27,912` reqs (`4m59s`), `93.18 RPS`, **`0` lỗi (`0%`)**, `p50=250 ms`, `p95=270 ms`, `p99=520 ms` | Độ trễ client gần tương đương (chủ yếu do RTT mạng VN ↔ `us-east-1`) |
 | **Ước tính đơn giá Fargate (`us-east-1`, 2 tasks)** | `2 × (0.25 × $0.04048 + 0.5 × $0.004445)` ≈ **`$0.0247/giờ`** | `2 × (0.5 × $0.04048 + 1.0 × $0.004445)` ≈ **`$0.0494/giờ`** | Gấp **2 lần** chi phí compute Fargate cho cùng 1 lưu lượng tải hiện tại |
 
 > **Kết luận tối ưu (Right-sizing):** Với ứng dụng Flask nhẹ và lưu lượng `~5.7K req/phút`, cấu hình **`256 CPU / 512 MiB` là lựa chọn tối ưu chi phí nhất** (tiết kiệm 50% chi phí Fargate so với `512/1024` mà vẫn giữ CPU dưới ngưỡng cảnh báo `75%`, `0` lỗi `5XX` và độ trễ ALB `~11.2 ms`). Chỉ nên nâng lên `512/1024` hoặc bật Auto Scaling khi lưu lượng tăng khiến CPU vượt `75%`.
@@ -72,16 +75,16 @@ Khắc phục tính rời rạc khi chạy độc lập trên hai tài khoản �
 
 ---
 
-## 4. Danh sách Bằng chứng Tuần 4 (`evidence/week4/`) & Hạng mục Chờ Chốt
+## 4. Danh sách Bằng chứng Tuần 4 (`evidence/week4/`)
 
 | STT | Tệp bằng chứng (`evidence/week4/`) | Trạng thái | Ghi chú |
 | :---: | :--- | :---: | :--- |
 | 1 | `01-unified-cfn-create-complete.png` | **Đã có** | Stack `ecs-fargate-week4` & 10 Outputs (`31/12/2026 19:42`) |
-| 2 | `02-cicd-unified-deploy-success.png` | *Chờ TV2* | Run GitHub Actions `week4-demo-d4e0387-20261231130843` & app mới |
+| 2 | `02-cicd-unified-deploy-success.png` | **Đã có** | GitHub Actions `#2` xanh (`3m 50s`), `ImageSizeMB = 47.14 MB`, app mới tại `us-east-1a` |
 | 3 | `03-failover-curl-and-sns-alarm.png` | **Đã có** | Email SNS thật từ Alarm `ecs-fargate-week4-low-healthy-hosts` (`OK -> ALARM`, `1.0 < 2.0`, `01/01/2027 11:27 UTC+0700`) |
-| 4 | `04-locust-100users-10m-report.png` | *Chờ TV2* | Báo cáo Locust `>= 100` users / `10` phút (`p50/p95/p99`, `RPS`, `% lỗi`) |
+| 4 | `04a-locust-100users-10m-report.png`, `04b-locust-100users-10m-report.png` | **Đã có** | Báo cáo & biểu đồ Locust `120` users / `9m 58s`: `56,184` reqs, `93.8 RPS`, `1` lỗi (`502`), `p50=260 ms`, `p95=300 ms`, `p99=470 ms` |
 | 5 | `05-cw-dashboard-during-loadtest.png` | **Đã có** | Dashboard 4 widgets trong 10p tải `256/512` (`31/12/2026 20:30`) |
-| 6a | `06a-locust-512-1024.png` *(gợi ý)* | *Chờ TV2* | Kết quả Locust đối chiếu cấu hình `512/1024` |
+| 6a | `06a-locust-512-1024.png` | **Đã có** | Kết quả Locust đối chiếu `512/1024` (`120` users, `4m 59s`, `27,912` reqs, `93.18 RPS`, `0` lỗi, `p50=250 ms`, `p95=270 ms`) |
 | 6b | `06b-dashboard-512-1024.png` | **Đã có** | Dashboard lúc tải `512/1024` (`CPU ~31.48%`, `31/12/2026 20:44`) |
 | 7 | `07-cost-explorer-service-and-tag.png` | **Đã có** | Cost Explorer tháng `12/2026` (`0.13 US$`, 10 dịch vụ) |
-| 8 | `08-final-cleanup-all-accounts.png` | **Đã có (TV1)** *(chờ TV2 xác nhận `8517-2523-0142`)* | Đã quay xong Video Demo và xóa stack `ecs-fargate-week4` (`DELETE_COMPLETE` lúc `01/01/2027 11:28:14 UTC+0700`) |
+| 8 | `08-final-cleanup-all-accounts.png` | **Đã có** | Đã quay xong Video Demo và xóa stack `ecs-fargate-week4` (`DELETE_COMPLETE` lúc `01/01/2027 11:28:14 UTC+0700`); tài khoản phụ `8517-2523-0142` không triển khai stack mới trong Tuần 4 (đã `DELETE_COMPLETE` từ cuối Tuần 3) |
